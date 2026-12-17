@@ -1,0 +1,175 @@
+<?php
+/** @var callable $e */
+/** @var \App\Core\Csrf $csrf */
+/** @var list<array<string, mixed>> $profiles */
+/** @var list<array<string, mixed>> $tokens */
+/** @var array{name: string, value: string}|null $newToken */
+/** @var array<string, string> $errors */
+/** @var array{title: string, body: string}|null $guide */
+/** @var string $appUrl */
+$paris = new \DateTimeZone('Europe/Paris');
+$when = static function (?int $epoch) use ($paris): string {
+    if ($epoch === null) {
+        return '—';
+    }
+    $date = (new \DateTimeImmutable('@' . $epoch))->setTimezone($paris);
+    $today = (new \DateTimeImmutable('now', $paris))->format('Y-m-d');
+    $days = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+
+    return $date->format('Y-m-d') === $today ? 'à ' . $date->format('H:i') : $days[(int) $date->format('w')] . ' ' . $date->format('d/m à H:i');
+};
+$ago = static function (?int $epoch): string {
+    if ($epoch === null) {
+        return 'jamais';
+    }
+    $minutes = intdiv(max(0, time() - $epoch), 60);
+
+    return match (true) {
+        $minutes < 1 => "à l'instant",
+        $minutes < 60 => "il y a $minutes min",
+        $minutes < 1440 => 'il y a ' . intdiv($minutes, 60) . ' h',
+        default => 'il y a ' . intdiv($minutes, 1440) . ' j',
+    };
+};
+$level = static fn (?float $pct): string => $pct === null ? 'none' : ($pct >= 90 ? 'high' : ($pct >= 70 ? 'mid' : 'low'));
+$fieldError = static fn (string $field): string => isset($errors[$field])
+    ? '<p class="field-error">' . htmlspecialchars($errors[$field], ENT_QUOTES, 'UTF-8') . '</p>' : '';
+?>
+<h1>Ma consommation</h1>
+
+<?php if ($profiles === []): ?>
+    <section class="card">
+        <h2>Aucune donnée pour l'instant</h2>
+        <p>Les chiffres arrivent dès que le script de status line est installé et que Claude Code a répondu une fois. Suis la <a href="#mise-en-place">mise en place</a>.</p>
+    </section>
+<?php else: ?>
+    <div class="profiles">
+        <?php foreach ($profiles as $p): ?>
+            <section class="card profile-card">
+                <div class="profile-head">
+                    <h2><?= $e($p['profile']) ?></h2>
+                    <span class="muted">Mis à jour <?= $e($ago($p['received_at'])) ?></span>
+                </div>
+                <?php foreach (['five_hour' => 'Fenêtre de 5 heures', 'seven_day' => 'Semaine (7 jours)'] as $key => $label): ?>
+                    <?php $pct = $p[$key]['used_percentage']; ?>
+                    <div class="gauge gauge-<?= $level($pct) ?>">
+                        <div class="gauge-label">
+                            <span><?= $label ?></span>
+                            <strong><?= $pct === null ? '—' : $e(rtrim(rtrim(number_format($pct, 1, ',', ''), '0'), ',')) . ' %' ?></strong>
+                        </div>
+                        <div class="gauge-track" role="meter" aria-label="<?= $label ?>" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= $e($pct ?? 0) ?>">
+                            <div class="gauge-fill" style="width: <?= $e(min(100, (float) ($pct ?? 0))) ?>%"></div>
+                        </div>
+                        <p class="hint">Remise à zéro <?= $e($when($p[$key]['resets_at'])) ?></p>
+                    </div>
+                <?php endforeach; ?>
+                <?php if ($p['session']['context_tokens'] !== null || $p['session']['cost_usd'] !== null): ?>
+                    <p class="hint">
+                        Dernière session Claude Code<?= $p['session']['model'] !== null ? ' (' . $e($p['session']['model']) . ')' : '' ?> :
+                        <?= $p['session']['context_tokens'] !== null ? $e(number_format($p['session']['context_tokens'], 0, ',', ' ')) . ' tokens en contexte' : '' ?>
+                        <?= $p['session']['cost_usd'] !== null ? ' · coût estimé ' . $e(number_format($p['session']['cost_usd'], 2, ',', ' ')) . ' $' : '' ?>
+                    </p>
+                <?php endif; ?>
+                <form method="post" action="/profils/supprimer" class="inline">
+                    <?= $csrf->field() ?>
+                    <input type="hidden" name="profile" value="<?= $e($p['profile']) ?>">
+                    <button type="submit" class="link-button danger">Supprimer ce profil</button>
+                </form>
+            </section>
+        <?php endforeach; ?>
+    </div>
+<?php endif; ?>
+
+<section class="card" id="jetons">
+    <h2>Jetons d'accès</h2>
+    <p class="muted">Un jeton par appareil : un pour chaque ordinateur qui envoie les chiffres, un pour le téléphone. Supprimer un jeton coupe l'accès de cet appareil.</p>
+
+    <?php if ($newToken !== null): ?>
+        <div class="alert alert-success">
+            <label for="new-token">Jeton « <?= $e($newToken['name']) ?> » : copie-le maintenant, il ne sera plus affiché</label>
+            <div class="copy-row">
+                <input id="new-token" type="text" readonly value="<?= $e($newToken['value']) ?>">
+                <button type="button" class="button button-secondary" data-copy="#new-token">Copier</button>
+            </div>
+        </div>
+    <?php endif; ?>
+
+    <form method="post" action="/jetons" class="row-form" novalidate>
+        <?= $csrf->field() ?>
+        <div>
+            <label for="token-name">Nom de l'appareil</label>
+            <input id="token-name" name="name" type="text" maxlength="60" placeholder="ex. PC bureau" required>
+            <?= $fieldError('token_name') ?>
+        </div>
+        <button type="submit" class="button">Créer un jeton</button>
+    </form>
+
+    <?php if ($tokens !== []): ?>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Appareil</th><th>Jeton</th><th>Dernière utilisation</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+                <tbody>
+                <?php foreach ($tokens as $t): ?>
+                    <tr>
+                        <td><?= $e($t['name']) ?></td>
+                        <td><code>wc_<?= $e($t['token_hint']) ?></code></td>
+                        <td><?= $e($ago($t['last_used_at'] !== null ? (int) strtotime($t['last_used_at'] . ' UTC') : null)) ?></td>
+                        <td>
+                            <form method="post" action="/jetons/<?= (int) $t['id'] ?>/supprimer" class="inline">
+                                <?= $csrf->field() ?>
+                                <button type="submit" class="link-button danger">Supprimer</button>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</section>
+
+<section class="card" id="mise-en-place">
+    <h2><?= $e($guide['title'] ?? 'Mise en place') ?></h2>
+    <?php if ($guide !== null) { $text = $guide['body']; require dirname(__DIR__) . '/pages/text.php'; } ?>
+
+    <h3>1. Sur l'ordinateur où tourne Claude Code</h3>
+    <p>Crée un jeton ci-dessus (par exemple « PC bureau »), puis installe le script.</p>
+    <details open>
+        <summary>Linux, macOS ou Git Bash sous Windows</summary>
+        <p class="hint">Nécessite <code>curl</code> et <code>jq</code>.</p>
+        <pre><code>curl -fsSL <?= $e($appUrl) ?>/scripts/widget-claude-statusline.sh -o ~/.claude/widget-claude-statusline.sh
+chmod +x ~/.claude/widget-claude-statusline.sh
+~/.claude/widget-claude-statusline.sh --configurer</code></pre>
+        <p>Le script demande l'adresse du site (<code><?= $e($appUrl) ?></code>), le jeton et un nom de profil (par exemple « Perso » ou « Pro » si tu as plusieurs abonnements). Ajoute ensuite dans <code>~/.claude/settings.json</code> :</p>
+        <pre><code>"statusLine": { "type": "command", "command": "~/.claude/widget-claude-statusline.sh" }</code></pre>
+    </details>
+    <details>
+        <summary>Windows (PowerShell)</summary>
+        <pre><code>Invoke-WebRequest <?= $e($appUrl) ?>/scripts/widget-claude-statusline.ps1 -OutFile "$HOME\.claude\widget-claude-statusline.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\.claude\widget-claude-statusline.ps1" -Configurer</code></pre>
+        <p>Puis dans <code>%USERPROFILE%\.claude\settings.json</code> (remplace <code>TON_NOM</code>) :</p>
+        <pre><code>"statusLine": { "type": "command", "command": "powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/TON_NOM/.claude/widget-claude-statusline.ps1" }</code></pre>
+    </details>
+    <p class="hint">Si tu as déjà une status line, le script l'appelle quand même : indique sa commande à la question « status line existante ».</p>
+
+    <h3>2. Sur le téléphone</h3>
+    <p>Crée un second jeton (par exemple « Téléphone »), installe l'application Widget Claude, saisis l'adresse <code><?= $e($appUrl) ?></code> et ce jeton, puis ajoute le widget sur l'écran d'accueil (appui long sur l'écran, Widgets, Widget Claude).</p>
+</section>
+
+<section class="card narrow-form" id="mot-de-passe">
+    <h2>Changer mon mot de passe</h2>
+    <form method="post" action="/mot-de-passe" novalidate>
+        <?= $csrf->field() ?>
+        <label for="current_password">Mot de passe actuel</label>
+        <input id="current_password" name="current_password" type="password" autocomplete="current-password" required>
+        <?= $fieldError('current_password') ?>
+        <label for="password">Nouveau mot de passe</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" required minlength="10" aria-describedby="password-hint">
+        <p class="hint" id="password-hint">Au moins 10 caractères.</p>
+        <?= $fieldError('password') ?>
+        <label for="password_confirmation">Confirmer le nouveau mot de passe</label>
+        <input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" required>
+        <?= $fieldError('password_confirmation') ?>
+        <button type="submit" class="button">Changer le mot de passe</button>
+    </form>
+</section>

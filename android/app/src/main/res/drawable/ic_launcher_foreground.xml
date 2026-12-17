@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Jauge en arc, comme le favicon du site -->
+    <path android:strokeColor="#3A4150" android:strokeWidth="8" android:strokeLineCap="round"
+        android:pathData="M34,66a20,20 0,0 1,40 0" />
+    <path android:strokeColor="#E8875F" android:strokeWidth="8" android:strokeLineCap="round"
+        android:pathData="M34,66a20,20 0,0 1,29 -17.8" />
+    <path android:fillColor="#F2EFE9" android:pathData="M54,66m-4.5,0a4.5,4.5 0,1 1,9 0a4.5,4.5 0,1 1,-9 0" />
+</vector>

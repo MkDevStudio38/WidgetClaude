@@ -1,0 +1,5 @@
+# Utile seulement si le domaine pointe sur la racine du projet au lieu de public/ :
+# tout est renvoyé vers public/, et le reste du projet (.env, src/, vendor/…) n'est jamais servi.
+Options -Indexes
+RewriteEngine On
+RewriteRule ^(.*)$ public/$1 [L]
