@@ -36,7 +36,18 @@ jobs:
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
-          ssh-keyscan -p "${SSH_PORT:-65002}" "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          # Vérifications lisibles (les valeurs des secrets restent masquées dans le journal)
+          case "$SSH_HOST" in
+            ""|*" "*|*@*|*://*) echo "::error::SSH_HOST doit contenir seulement l'adresse IP ou le nom du serveur (ex. 123.45.67.89), sans « ssh », sans utilisateur@ ni port."; exit 1 ;;
+          esac
+          case "${SSH_PORT:-65002}" in
+            *[!0-9]*) echo "::error::SSH_PORT doit être un nombre (65002 en général chez Hostinger)."; exit 1 ;;
+          esac
+          head -n 1 ~/.ssh/id_deploy | grep -q -- '-----BEGIN' || { echo "::error::SSH_PRIVATE_KEY doit contenir la clé privée complète, de -----BEGIN … à -----END … compris."; exit 1; }
+          if ! ssh-keyscan -T 20 -p "${SSH_PORT:-65002}" "$SSH_HOST" >> ~/.ssh/known_hosts; then
+            echo "::error::Le serveur SSH ne répond pas depuis GitHub. Vérifie SSH_HOST et SSH_PORT (hPanel → Avancé → Accès SSH) et que l'accès SSH est activé."
+            exit 1
+          fi
 
       - name: Fichier .env
         env:
