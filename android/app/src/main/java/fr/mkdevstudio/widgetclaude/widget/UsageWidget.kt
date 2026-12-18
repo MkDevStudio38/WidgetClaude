@@ -2,6 +2,8 @@ package fr.mkdevstudio.widgetclaude.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
@@ -133,10 +135,17 @@ class UsageWidget(private val format: WidgetFormat) : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val state = SettingsStore(context).current()
+        val settings = SettingsStore(context)
+        val configs = WidgetConfigStore(context)
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val config = WidgetConfigStore(context).get(appWidgetId, format)
+        val initialState = settings.current()
+        val initialConfig = configs.get(appWidgetId, format)
         provideContent {
+            // Lus en continu : la session Glance reste ouverte un moment, et un simple update()
+            // ne relance pas provideGlance. Sans cela, un nouveau style ou de nouveaux chiffres
+            // n'apparaîtraient qu'à la session suivante.
+            val state by settings.state.collectAsState(initial = initialState)
+            val config by configs.flow(appWidgetId, format).collectAsState(initial = initialConfig)
             GlanceTheme {
                 WidgetContent(format, config, state)
             }

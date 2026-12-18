@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /** Taille d'un widget, en cellules de l'écran d'accueil (largeur × hauteur). */
 enum class WidgetFormat(val label: String, val styles: List<WidgetStyle>, val defaultStyle: WidgetStyle) {
@@ -68,12 +70,14 @@ private val Context.widgetConfigStore by preferencesDataStore(name = "widget_con
 class WidgetConfigStore(private val context: Context) {
     private fun key(id: Int, name: String) = stringPreferencesKey("w${id}_$name")
 
-    suspend fun get(appWidgetId: Int, format: WidgetFormat): WidgetConfig {
-        val prefs = context.widgetConfigStore.data.first()
+    suspend fun get(appWidgetId: Int, format: WidgetFormat): WidgetConfig = flow(appWidgetId, format).first()
+
+    /** Réglages du widget, relus à chaque modification (le widget se redessine aussitôt). */
+    fun flow(appWidgetId: Int, format: WidgetFormat): Flow<WidgetConfig> = context.widgetConfigStore.data.map { prefs ->
         val default = WidgetConfig.default(format)
         fun <T : Enum<T>> read(name: String, values: Array<T>, fallback: T): T =
             prefs[key(appWidgetId, name)]?.let { v -> values.firstOrNull { it.name == v } } ?: fallback
-        return WidgetConfig.sanitize(
+        WidgetConfig.sanitize(
             WidgetConfig(
                 style = read("style", WidgetStyle.entries.toTypedArray(), default.style),
                 window = read("window", WidgetWindow.entries.toTypedArray(), default.window),
