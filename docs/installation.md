@@ -38,7 +38,7 @@ Clé SSH de déploiement, en se connectant en SSH à Hostinger :
 Empreinte du serveur (`SSH_KNOWN_HOSTS`) : depuis ton ordinateur, `ssh-keyscan -p 65002 ADRESSE_DU_SERVEUR` et coller toutes les lignes affichées. Sans ce secret, le workflow essaie de la lire lui-même (trois essais) puis l'accepte à la première connexion.
 
 ### Secrets de signature Android (facultatifs, niveau dépôt)
-**Settings → Secrets and variables → Actions**. Sans eux, le workflow produit seulement un APK de debug, installable à la main.
+**Settings → Secrets and variables → Actions**. Sans eux, le workflow produit un APK de debug : chaque nouvelle version oblige à désinstaller l'ancienne. Avec eux, les mises à jour s'installent par-dessus. Aucun compte Play Store n'est nécessaire.
 
 | Secret | Valeur |
 |---|---|
@@ -68,7 +68,7 @@ Dans l'espace du site : créer un jeton « PC », puis suivre la section *Mise e
 Plusieurs abonnements : un profil par compte Claude (« Perso », « Pro »…), choisi à la configuration du script sur chaque ordinateur.
 
 ## 4. Téléphone
-1. Télécharger l'APK : onglet Actions → dernier run de **Application Android** → artefact `widget-claude-apk` (ou la release d'un tag `v*`).
+1. Télécharger l'APK : sur le téléphone, se connecter au site puis bouton **Télécharger l'application** (section « 2. Sur le téléphone »). Chaque déploiement y dépose la dernière version compilée. Autre possibilité : onglet Actions → dernier run de **Application Android** → artefact `widget-claude-apk`.
 2. L'installer (autoriser l'installation depuis cette source).
 3. Dans l'application : adresse du site et jeton « Téléphone », puis *Ajouter le widget*.
 

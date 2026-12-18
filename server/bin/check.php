@@ -39,6 +39,7 @@ $report(str_starts_with((string) $config->get('APP_URL', ''), 'https://'), 'APP_
 $report(!$config->bool('APP_DEBUG'), 'APP_DEBUG désactivé', 'Mettre APP_DEBUG=false en production.');
 $report(is_writable($root . '/storage/logs'), 'Dossier storage/logs accessible en écriture', 'chmod 755 storage/logs');
 $report(is_writable($root . '/storage/uploads'), 'Dossier storage/uploads accessible en écriture (logo, favicon)', 'chmod 755 storage/uploads');
+$report(is_file($root . '/storage/app/widget-claude.apk'), 'APK de l\'application déposé (storage/app)', 'Il est déposé par le déploiement GitHub Actions.', false);
 
 try {
     $db = Database::fromConfig($config);
