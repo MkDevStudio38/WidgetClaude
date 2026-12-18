@@ -33,6 +33,8 @@ jobs:
           SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
@@ -44,10 +46,43 @@ jobs:
             *[!0-9]*) echo "::error::SSH_PORT doit être un nombre (65002 en général chez Hostinger)."; exit 1 ;;
           esac
           head -n 1 ~/.ssh/id_deploy | grep -q -- '-----BEGIN' || { echo "::error::SSH_PRIVATE_KEY doit contenir la clé privée complète, de -----BEGIN … à -----END … compris."; exit 1; }
-          if ! ssh-keyscan -T 20 -p "${SSH_PORT:-65002}" "$SSH_HOST" >> ~/.ssh/known_hosts; then
-            echo "::error::Le serveur SSH ne répond pas depuis GitHub. Vérifie SSH_HOST et SSH_PORT (hPanel → Avancé → Accès SSH) et que l'accès SSH est activé."
-            exit 1
+          PORT="${SSH_PORT:-65002}"
+          # Empreinte du serveur : secret SSH_KNOWN_HOSTS si présent (le plus fiable), sinon lecture
+          # avec plusieurs essais (Hostinger ne répond pas toujours du premier coup), sinon acceptée à la
+          # première connexion.
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            for essai in 1 2 3; do
+              ssh-keyscan -T 30 -p "$PORT" "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ] && break
+              echo "Empreinte du serveur non lue (essai $essai sur 3)"; sleep 10
+            done
           fi
+          chmod 600 ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CONF
+          Host deploiement
+            HostName $SSH_HOST
+            Port $PORT
+            User $SSH_USER
+            IdentityFile ~/.ssh/id_deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking accept-new
+            ConnectTimeout 30
+            ConnectionAttempts 3
+            ServerAliveInterval 15
+          CONF
+          chmod 600 ~/.ssh/config
+          if ! ssh -v deploiement true 2> ssh.log; then
+            grep -E "Connecting to|Connection (timed out|refused|closed)|Permission denied|Authentications that|Host key|No route" ssh.log | sed 's/^debug1: //' || true
+            if grep -q "Permission denied" ssh.log; then
+              echo "::error::Le serveur répond mais refuse la clé. Vérifie SSH_USER et que la clé publique est bien dans ~/.ssh/authorized_keys sur Hostinger (ou dans hPanel → Accès SSH)."
+            else
+              echo "::error::Connexion SSH impossible depuis GitHub. Vérifie SSH_HOST et SSH_PORT (hPanel → Avancé → Accès SSH)."
+            fi
+            rm -f ssh.log; exit 1
+          fi
+          rm -f ssh.log
+          echo "Connexion SSH réussie."
 
       - name: Fichier .env
         env:
@@ -87,13 +122,13 @@ jobs:
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
           PHP_BIN: ${{ vars.PHP_BIN }}
         run: |
-          SSH="ssh -i $HOME/.ssh/id_deploy -p ${SSH_PORT:-65002}"
+          SSH="ssh"
           rsync -az --delete -e "$SSH" \
             --exclude '.env' --exclude 'storage/' --exclude 'tests/' --exclude 'phpunit.xml' --exclude '.phpunit.cache/' \
-            ./ "$SSH_USER@$SSH_HOST:$DEPLOY_PATH/"
-          rsync -az -e "$SSH" --chmod=F600 .env "$SSH_USER@$SSH_HOST:$DEPLOY_PATH/.env"
-          $SSH "$SSH_USER@$SSH_HOST" "cd '$DEPLOY_PATH' && mkdir -p storage/logs storage/uploads && ${PHP_BIN:-php} bin/migrate.php && ${PHP_BIN:-php} bin/check.php"
+            ./ "deploiement:$DEPLOY_PATH/"
+          rsync -az -e "$SSH" --chmod=F600 .env "deploiement:$DEPLOY_PATH/.env"
+          $SSH deploiement "cd '$DEPLOY_PATH' && mkdir -p storage/logs storage/uploads && ${PHP_BIN:-php} bin/migrate.php && ${PHP_BIN:-php} bin/check.php"
 
       - name: Nettoyage
         if: always()
-        run: rm -f ~/.ssh/id_deploy .env
+        run: rm -f ~/.ssh/id_deploy ~/.ssh/config .env
