@@ -24,7 +24,7 @@ $report = static function (bool $ok, string $label, string $help = '', bool $blo
 echo "Widget Claude : vérification de l'installation\n\n";
 
 $report(PHP_VERSION_ID >= 80200, 'PHP ' . PHP_VERSION, 'Choisir PHP 8.2 ou plus récent dans hPanel.');
-foreach (['pdo_mysql', 'mbstring', 'openssl', 'fileinfo'] as $extension) {
+foreach (['pdo_mysql', 'mbstring', 'openssl', 'fileinfo', 'curl'] as $extension) {
     $report(extension_loaded($extension), "Extension $extension", "Activer l'extension $extension dans hPanel (Avancé → Configuration PHP).");
 }
 $report(is_file($root . '/vendor/autoload.php'), 'Dépendances Composer', 'Lancer : composer install --no-dev');
@@ -39,6 +39,7 @@ $report(str_starts_with((string) $config->get('APP_URL', ''), 'https://'), 'APP_
 $report(!$config->bool('APP_DEBUG'), 'APP_DEBUG désactivé', 'Mettre APP_DEBUG=false en production.');
 $report(is_writable($root . '/storage/logs'), 'Dossier storage/logs accessible en écriture', 'chmod 755 storage/logs');
 $report(is_writable($root . '/storage/uploads'), 'Dossier storage/uploads accessible en écriture (logo, favicon)', 'chmod 755 storage/uploads');
+$report(is_writable($root . '/storage/app'), 'Dossier storage/app accessible en écriture (APK, clé de chiffrement)', 'mkdir -p storage/app && chmod 755 storage/app');
 $report(is_file($root . '/storage/app/widget-claude.apk'), 'APK de l\'application déposé (storage/app)', 'Il est déposé par le déploiement GitHub Actions.', false);
 
 try {

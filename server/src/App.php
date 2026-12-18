@@ -17,6 +17,7 @@ use App\Core\Router;
 use App\Core\Session;
 use App\Core\View;
 use App\Repository\ApiTokenRepository;
+use App\Repository\GithubReleveRepository;
 use App\Repository\AppSettingsRepository;
 use App\Repository\InvitationRepository;
 use App\Repository\LoginAttemptRepository;
@@ -27,9 +28,12 @@ use App\Repository\UsageRepository;
 use App\Repository\UserRepository;
 use App\Service\ApkStore;
 use App\Service\AuthService;
+use App\Service\GithubDispatcher;
 use App\Service\LogMailer;
 use App\Service\Mailer;
 use App\Service\MediaStore;
+use App\Service\ReleveLauncher;
+use App\Service\SecretBox;
 use App\Service\SmtpMailer;
 
 /**
@@ -50,6 +54,7 @@ final class App
         Session $session,
         Mailer $mailer,
         string $rootDir,
+        ?GithubDispatcher $github = null,
     ) {
         $appUrl = (string) $config->get('APP_URL', 'http://localhost:8000');
 
@@ -75,7 +80,14 @@ final class App
 
         $media = new MediaStore((string) $config->get('UPLOADS_DIR', $rootDir . '/storage/uploads'));
         $authController = new AuthController($this->auth, $this->view, $session);
-        $espace = new EspaceController($this->view, $session, $this->auth, $tokens, $usage, $this->pages, $appUrl, new ApkStore((string) $config->get('APK_DIR', $rootDir . '/storage/app')));
+        $releves = new GithubReleveRepository($db);
+        $box = new SecretBox((string) $config->get('SECRET_KEY_FILE', $rootDir . '/storage/app/cle-secrets.key'));
+        $github ??= new GithubDispatcher();
+        $espace = new EspaceController(
+            $this->view, $session, $this->auth, $tokens, $usage, $this->pages, $appUrl,
+            new ApkStore((string) $config->get('APK_DIR', $rootDir . '/storage/app')),
+            $releves, $box, $github, new ReleveLauncher($releves, $box, $github),
+        );
         $admin = new AdminController($this->view, $session, $this->settings, $invitations, $users, $this->pages, $mailer, $appUrl, $media);
         $api = new ApiController($tokens, $usage);
 
@@ -106,6 +118,9 @@ final class App
         $r->post('/jetons/{id}/supprimer', $this->requireUser([$espace, 'deleteToken']));
         $r->post('/profils/supprimer', $this->requireUser([$espace, 'deleteProfile']));
         $r->post('/mot-de-passe', $this->requireUser([$espace, 'updatePassword']));
+        $r->post('/releves', $this->requireUser([$espace, 'saveReleve']));
+        $r->post('/releves/{id}/lancer', $this->requireUser([$espace, 'launchReleve']));
+        $r->post('/releves/{id}/supprimer', $this->requireUser([$espace, 'deleteReleve']));
         $r->get('/application/' . ApkStore::FILE, $this->requireUser([$espace, 'downloadApk']));
 
         // Administration
