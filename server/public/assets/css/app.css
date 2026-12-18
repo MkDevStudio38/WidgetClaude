@@ -120,3 +120,6 @@ details summary { cursor: pointer; color: var(--accent); min-height: 32px; }
 @media (prefers-reduced-motion: no-preference) {
     .gauge-fill { transition: width 300ms ease-out; }
 }
+.steps { padding-left: 1.4em; }
+.steps li { margin-bottom: 8px; }
+.code-field { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85rem; line-height: 1.5; white-space: pre; overflow-x: auto; }

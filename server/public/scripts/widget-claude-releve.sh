@@ -25,7 +25,7 @@ cd "$work"
 
 # Dossier vide, aucun outil, instructions remplacées : l'appel le plus léger possible.
 claude -p "ok" --model haiku --tools "" --system-prompt "Réponds seulement ok." \
-    --strict-mcp-config --no-session-persistence --output-format stream-json --verbose > sortie.jsonl
+    --strict-mcp-config --no-session-persistence --output-format stream-json --verbose < /dev/null > sortie.jsonl
 
 if jq -e 'select(.type == "result") | .is_error == true' sortie.jsonl >/dev/null 2>&1; then
     echo "Claude Code a renvoyé une erreur :" >&2

@@ -162,6 +162,45 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\.claude\widget-claude
         <p class="hint">L'application sera proposée ici au prochain déploiement du site.</p>
     <?php endif; ?>
     <p>Crée un second jeton (par exemple « Téléphone »), installe l'application Widget Claude, saisis l'adresse <code><?= $e($appUrl) ?></code> et ce jeton, puis ajoute le widget sur l'écran d'accueil (appui long sur l'écran, Widgets, Widget Claude).</p>
+
+    <h3 id="releve">3. Relevé programmé (facultatif)</h3>
+    <p>Les chiffres ne changent que pendant une session Claude Code. Si tu utilises surtout Claude sur le web, sur mobile ou dans l'application de bureau, un relevé automatique peut les mettre à jour toutes les 30 minutes depuis GitHub, même quand ton ordinateur est éteint. Chaque relevé fait un appel minuscule à Claude (environ 600 tokens Haiku). Il te faut un compte GitHub (gratuit).</p>
+    <ol class="steps">
+        <li>Sur ton ordinateur, dans un terminal : <code>claude setup-token</code>. Copie le jeton affiché, valable un an.</li>
+        <li>Ci-dessus, crée un jeton « GitHub ».</li>
+        <li>Sur GitHub, crée un dépôt <strong>privé</strong> (bouton <em>New repository</em>), par exemple <code>widget-claude-releve</code>.</li>
+        <li>Dans ce dépôt, <em>Settings → Secrets and variables → Actions → New repository secret</em> : <code>CLAUDE_CODE_OAUTH_TOKEN</code> (jeton de l'étape 1), puis <code>WIDGET_TOKEN</code> (jeton de l'étape 2).</li>
+        <li><em>Add file → Create new file</em>, nom <code>.github/workflows/releve.yml</code>, colle le modèle ci-dessous et valide (<em>Commit changes</em>).</li>
+        <li>Onglet <em>Actions → Relevé Widget Claude → Run workflow</em> pour un premier essai. Recharge cette page : ta carte est à jour.</li>
+    </ol>
+    <label for="releve-workflow">Modèle <code>.github/workflows/releve.yml</code></label>
+    <?php $releveWorkflow = str_replace('URL_DU_SITE', $appUrl, <<<'YAML'
+name: Relevé Widget Claude
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  releve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install -g @anthropic-ai/claude-code --no-fund --no-audit --loglevel=error
+      - run: curl -fsSL URL_DU_SITE/scripts/widget-claude-releve.sh -o releve.sh && bash releve.sh
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          WIDGET_TOKEN: ${{ secrets.WIDGET_TOKEN }}
+          WIDGET_URL: URL_DU_SITE
+          WIDGET_PROFILE: ${{ vars.WIDGET_PROFILE }}
+YAML); ?>
+    <textarea id="releve-workflow" class="code-field" rows="23" readonly spellcheck="false"><?= $e($releveWorkflow) ?></textarea>
+    <button type="button" class="button button-secondary" data-copy="#releve-workflow">Copier</button>
+    <p class="hint">Dans un dépôt privé, GitHub offre 2 000 minutes d'exécution par mois ; ce relevé en utilise environ 1 500. Pour économiser, remplace <code>*/30</code> par <code>0</code> (un relevé par heure). Si aucune fenêtre de 5 h n'est en cours, un relevé en ouvre une, comme n'importe quel message. Ton jeton d'abonnement reste dans ton GitHub et n'est jamais envoyé à ce site. Si ta status line utilise un autre profil que « Principal », ajoute la variable <code>WIDGET_PROFILE</code> avec ce nom.</p>
 </section>
 
 <section class="card narrow-form" id="mot-de-passe">
