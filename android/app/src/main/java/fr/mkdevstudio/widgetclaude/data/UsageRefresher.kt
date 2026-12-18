@@ -1,7 +1,6 @@
 package fr.mkdevstudio.widgetclaude.data
 
 import android.content.Context
-import androidx.glance.appwidget.updateAll
 import fr.mkdevstudio.widgetclaude.widget.UsageWidget
 
 /** Interroge le relais, enregistre la réponse et redessine les widgets. */
@@ -21,7 +20,7 @@ object UsageRefresher {
             "Réponse inattendue du site. Vérifie que l'adresse est celle du relais Widget Claude."
         }
         if (error != null) store.saveError(error)
-        UsageWidget().updateAll(context)
+        UsageWidget.updateAllFormats(context)
         return error
     }
 }

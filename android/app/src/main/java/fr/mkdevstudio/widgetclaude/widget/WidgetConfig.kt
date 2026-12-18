@@ -1,0 +1,103 @@
+package fr.mkdevstudio.widgetclaude.widget
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.first
+
+/** Taille d'un widget, en cellules de l'écran d'accueil (largeur × hauteur). */
+enum class WidgetFormat(val label: String, val styles: List<WidgetStyle>, val defaultStyle: WidgetStyle) {
+    SMALL("1×1", listOf(WidgetStyle.TEXT, WidgetStyle.GAUGE, WidgetStyle.DOUBLE_GAUGE), WidgetStyle.DOUBLE_GAUGE),
+    WIDE("2×1", listOf(WidgetStyle.TEXT, WidgetStyle.BARS, WidgetStyle.GAUGE, WidgetStyle.DOUBLE_GAUGE), WidgetStyle.TEXT),
+    TALL("1×2", listOf(WidgetStyle.TEXT, WidgetStyle.GAUGE, WidgetStyle.DOUBLE_GAUGE), WidgetStyle.DOUBLE_GAUGE),
+    LARGE("2×2", listOf(WidgetStyle.TEXT, WidgetStyle.BARS, WidgetStyle.GAUGE, WidgetStyle.DOUBLE_GAUGE), WidgetStyle.BARS),
+}
+
+enum class WidgetStyle(val label: String, val description: String) {
+    TEXT("Texte", "Pourcentages seuls"),
+    BARS("Barres", "Une barre horizontale par seuil"),
+    GAUGE("Jauge simple", "Un anneau pour le seuil choisi"),
+    DOUBLE_GAUGE("Jauge double", "Deux anneaux : 5 heures et 7 jours"),
+}
+
+/** Seuil affiché par les styles Texte et Jauge simple. */
+enum class WidgetWindow(val label: String) {
+    BOTH("5 heures et 7 jours"),
+    FIVE_HOUR("5 heures"),
+    SEVEN_DAY("7 jours"),
+}
+
+enum class WidgetBackground(val label: String) {
+    DARK("Sombre"),
+    LIGHT("Clair"),
+    TRANSPARENT("Transparent"),
+    DYNAMIC("Couleurs du fond d'écran"),
+}
+
+/**
+ * Réglages d'un widget posé sur l'écran d'accueil.
+ * profile vide : premier profil (ou tous les profils qui tiennent en 2×2, styles Texte et Barres).
+ */
+data class WidgetConfig(
+    val style: WidgetStyle,
+    val window: WidgetWindow,
+    val profile: String,
+    val background: WidgetBackground,
+) {
+    /** Le seuil choisi a-t-il un sens pour ce style ? (Jauge simple : un seul seuil.) */
+    val effectiveWindow: WidgetWindow
+        get() = when (style) {
+            WidgetStyle.GAUGE -> if (window == WidgetWindow.BOTH) WidgetWindow.FIVE_HOUR else window
+            WidgetStyle.TEXT -> window
+            else -> WidgetWindow.BOTH
+        }
+
+    companion object {
+        fun default(format: WidgetFormat) = WidgetConfig(format.defaultStyle, WidgetWindow.BOTH, "", WidgetBackground.DARK)
+
+        /** Style ramené à un style permis par la taille (au cas où). */
+        fun sanitize(config: WidgetConfig, format: WidgetFormat) =
+            if (config.style in format.styles) config else config.copy(style = format.defaultStyle)
+    }
+}
+
+private val Context.widgetConfigStore by preferencesDataStore(name = "widget_config")
+
+/** Réglages de chaque widget, rangés par identifiant de widget Android. */
+class WidgetConfigStore(private val context: Context) {
+    private fun key(id: Int, name: String) = stringPreferencesKey("w${id}_$name")
+
+    suspend fun get(appWidgetId: Int, format: WidgetFormat): WidgetConfig {
+        val prefs = context.widgetConfigStore.data.first()
+        val default = WidgetConfig.default(format)
+        fun <T : Enum<T>> read(name: String, values: Array<T>, fallback: T): T =
+            prefs[key(appWidgetId, name)]?.let { v -> values.firstOrNull { it.name == v } } ?: fallback
+        return WidgetConfig.sanitize(
+            WidgetConfig(
+                style = read("style", WidgetStyle.entries.toTypedArray(), default.style),
+                window = read("window", WidgetWindow.entries.toTypedArray(), default.window),
+                profile = prefs[key(appWidgetId, "profile")] ?: default.profile,
+                background = read("background", WidgetBackground.entries.toTypedArray(), default.background),
+            ),
+            format,
+        )
+    }
+
+    suspend fun save(appWidgetId: Int, config: WidgetConfig) {
+        context.widgetConfigStore.edit { prefs ->
+            prefs[key(appWidgetId, "style")] = config.style.name
+            prefs[key(appWidgetId, "window")] = config.window.name
+            prefs[key(appWidgetId, "profile")] = config.profile
+            prefs[key(appWidgetId, "background")] = config.background.name
+        }
+    }
+
+    suspend fun delete(appWidgetIds: IntArray) {
+        context.widgetConfigStore.edit { prefs ->
+            for (id in appWidgetIds) {
+                listOf("style", "window", "profile", "background").forEach { prefs.remove(key(id, it)) }
+            }
+        }
+    }
+}

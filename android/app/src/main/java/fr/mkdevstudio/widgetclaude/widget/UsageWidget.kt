@@ -3,7 +3,9 @@ package fr.mkdevstudio.widgetclaude.widget
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -11,20 +13,23 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -38,6 +43,7 @@ import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import fr.mkdevstudio.widgetclaude.MainActivity
@@ -51,184 +57,377 @@ import fr.mkdevstudio.widgetclaude.data.formatAgo
 import fr.mkdevstudio.widgetclaude.data.formatPercent
 import fr.mkdevstudio.widgetclaude.data.formatReset
 import fr.mkdevstudio.widgetclaude.data.levelOf
+import kotlin.math.min
 
-/** Couleurs fixes (thème sombre), identiques à celles du site. */
-private object Palette {
-    val background = Color(0xFF1B1F27)
-    val text = Color(0xFFF2EFE9)
-    val muted = Color(0xFFA3A8B4)
-    val track = Color(0xFF2F3542)
+/** Au-delà de ce délai sans nouvel envoi, le widget signale que les chiffres sont anciens. */
+const val STALE_AFTER_SECONDS = 3600L
+
+/** Couleurs des niveaux (vert, orange, rouge), identiques à celles du site, quel que soit le fond. */
+private object Levels {
     val low = Color(0xFF6CC28F)
     val mid = Color(0xFFE9B44C)
     val high = Color(0xFFEF6B5B)
-    val accent = Color(0xFFE8875F)
 }
 
-private fun color(c: Color) = ColorProvider(c)
+/** Couleurs d'un fond de widget. track et trackArgb : piste des jauges. */
+private class WidgetColors(
+    val background: ColorProvider?,
+    val text: ColorProvider,
+    val muted: ColorProvider,
+    val track: ColorProvider,
+    val accent: ColorProvider,
+    val trackArgb: Int,
+)
 
-private fun levelColor(level: Level) = when (level) {
-    Level.HIGH -> Palette.high
-    Level.MEDIUM -> Palette.mid
-    Level.LOW -> Palette.low
-    Level.NONE -> Palette.muted
+private fun fixed(c: Color) = ColorProvider(c)
+
+@Composable
+private fun colorsFor(background: WidgetBackground, context: Context): WidgetColors = when (background) {
+    WidgetBackground.DARK -> WidgetColors(
+        fixed(Color(0xFF1B1F27)), fixed(Color(0xFFF2EFE9)), fixed(Color(0xFFA3A8B4)), fixed(Color(0xFF2F3542)),
+        fixed(Color(0xFFE8875F)), Color(0xFF2F3542).toArgb(),
+    )
+    WidgetBackground.LIGHT -> WidgetColors(
+        fixed(Color(0xFFF7F5F1)), fixed(Color(0xFF1B1F27)), fixed(Color(0xFF5F6573)), fixed(Color(0xFFE3DFD8)),
+        fixed(Color(0xFFC5643C)), Color(0xFFE3DFD8).toArgb(),
+    )
+    WidgetBackground.TRANSPARENT -> WidgetColors(
+        null, fixed(Color.White), fixed(Color(0xDDFFFFFF)), fixed(Color(0x55FFFFFF)),
+        fixed(Color(0xFFF0A07E)), Color(0x55FFFFFF).toArgb(),
+    )
+    WidgetBackground.DYNAMIC -> {
+        val c = GlanceTheme.colors
+        WidgetColors(c.widgetBackground, c.onSurface, c.onSurfaceVariant, c.surfaceVariant, c.primary, c.surfaceVariant.getColor(context).toArgb())
+    }
+}
+
+private fun levelColor(pct: Double?, colors: WidgetColors): ColorProvider = when (levelOf(pct)) {
+    Level.HIGH -> fixed(Levels.high)
+    Level.MEDIUM -> fixed(Levels.mid)
+    Level.LOW -> fixed(Levels.low)
+    Level.NONE -> colors.muted
+}
+
+private fun levelArgb(pct: Double?, colors: WidgetColors, context: Context): Int = when (levelOf(pct)) {
+    Level.HIGH -> Levels.high.toArgb()
+    Level.MEDIUM -> Levels.mid.toArgb()
+    Level.LOW -> Levels.low.toArgb()
+    Level.NONE -> colors.muted.getColor(context).toArgb()
+}
+
+private fun fraction(pct: Double?) = ((pct ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f)
+
+private data class Entry(val label: String, val window: LimitWindow)
+
+private fun entries(profile: ProfileUsage, window: WidgetWindow): List<Entry> = when (window) {
+    WidgetWindow.BOTH -> listOf(Entry("5 h", profile.fiveHour), Entry("7 j", profile.sevenDay))
+    WidgetWindow.FIVE_HOUR -> listOf(Entry("5 h", profile.fiveHour))
+    WidgetWindow.SEVEN_DAY -> listOf(Entry("7 j", profile.sevenDay))
 }
 
 /**
- * Widget d'écran d'accueil : seuils 5 h et 7 jours de chaque profil (abonnement), avec l'heure de remise à zéro.
- * Petit format : pourcentages seuls. Format moyen ou grand : jauges et heures de remise à zéro.
+ * Widget d'écran d'accueil : seuils 5 h et 7 jours d'un abonnement (ou de plusieurs en 2×2).
+ * Une classe pour les quatre tailles ; le style, le seuil, le profil et le fond se règlent pour chaque widget.
  */
-class UsageWidget : GlanceAppWidget() {
-    companion object {
-        private val SMALL = DpSize(120.dp, 60.dp)
-        private val MEDIUM = DpSize(200.dp, 110.dp)
-        private val LARGE = DpSize(250.dp, 200.dp)
-    }
-
-    override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM, LARGE))
+class UsageWidget(private val format: WidgetFormat) : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val state = SettingsStore(context).current()
+        val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val config = WidgetConfigStore(context).get(appWidgetId, format)
         provideContent {
             GlanceTheme {
-                WidgetContent(state)
+                WidgetContent(format, config, state)
             }
+        }
+    }
+
+    companion object {
+        /** Redessine tous les widgets posés, de toutes les tailles. */
+        suspend fun updateAllFormats(context: Context) {
+            WidgetFormat.entries.forEach { UsageWidget(it).updateAll(context) }
         }
     }
 }
 
 @Composable
-private fun WidgetContent(state: SettingsStore.State) {
+private fun WidgetContent(format: WidgetFormat, config: WidgetConfig, state: SettingsStore.State) {
+    val context = LocalContext.current
     val size = LocalSize.current
-    val detailed = size.height >= 110.dp && size.width >= 180.dp
-    val profiles = state.snapshot?.profiles.orEmpty()
-    val maxProfiles = when {
-        size.height >= 200.dp -> 3
-        size.height >= 150.dp && !detailed -> 3
-        size.height >= 150.dp -> 2
-        else -> 1
-    }
+    val colors = colorsFor(config.background, context)
+    val all = state.snapshot?.profiles.orEmpty()
+    val chosen = if (config.profile.isEmpty()) all else all.filter { it.profile == config.profile }.ifEmpty { all.take(1) }
+    val multi = format == WidgetFormat.LARGE && config.profile.isEmpty() &&
+        (config.style == WidgetStyle.TEXT || config.style == WidgetStyle.BARS)
+    val shown = if (multi) chosen.take(if (size.height >= 200.dp) 3 else 2) else chosen.take(1)
+    val latest = shown.mapNotNull { it.receivedAt }.maxOrNull()
+    val stale = latest != null && System.currentTimeMillis() / 1000 - latest > STALE_AFTER_SECONDS
+    val showHeader = size.height >= 96.dp && size.width >= 100.dp
+    val pad = if (min(size.width.value, size.height.value) < 80f) 6.dp else 10.dp
 
-    Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .background(Palette.background)
-            .cornerRadius(18.dp)
-            .padding(12.dp)
-            .clickable(actionStartActivity<MainActivity>()),
-    ) {
-        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "Claude",
-                style = TextStyle(color = color(Palette.text), fontWeight = FontWeight.Medium, fontSize = 13.sp),
-            )
-            Spacer(GlanceModifier.width(6.dp))
-            Text(
-                text = state.lastSuccessAt?.let { formatAgo(profiles.mapNotNull { p -> p.receivedAt }.maxOrNull() ?: it) } ?: "",
-                style = TextStyle(color = color(Palette.muted), fontSize = 11.sp),
-                modifier = GlanceModifier.defaultWeight(),
-                maxLines = 1,
-            )
-            Image(
-                provider = ImageProvider(R.drawable.ic_refresh),
-                contentDescription = "Actualiser",
-                modifier = GlanceModifier.size(28.dp).padding(4.dp).clickable(actionRunCallback<RefreshAction>()),
-            )
+    var root = GlanceModifier.fillMaxSize().cornerRadius(18.dp).padding(pad).clickable(actionStartActivity<MainActivity>())
+    colors.background?.let { root = GlanceModifier.fillMaxSize().background(it).cornerRadius(18.dp).padding(pad).clickable(actionStartActivity<MainActivity>()) }
+
+    Column(modifier = root) {
+        if (showHeader) {
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Claude", style = TextStyle(color = colors.text, fontWeight = FontWeight.Medium, fontSize = 13.sp))
+                Spacer(GlanceModifier.width(6.dp))
+                Text(
+                    text = if (latest == null) "" else (if (stale) "⚠ " else "") + formatAgo(latest),
+                    style = TextStyle(color = if (stale) fixed(Levels.mid) else colors.muted, fontSize = 11.sp),
+                    modifier = GlanceModifier.defaultWeight(),
+                    maxLines = 1,
+                )
+                Image(
+                    provider = ImageProvider(R.drawable.ic_refresh),
+                    contentDescription = "Actualiser",
+                    modifier = GlanceModifier.size(28.dp).padding(4.dp).clickable(actionRunCallback<RefreshAction>()),
+                )
+            }
+            Spacer(GlanceModifier.height(4.dp))
         }
-        Spacer(GlanceModifier.height(4.dp))
 
+        val small = !showHeader
         when {
-            !state.hasToken -> Message("Touche pour configurer l'adresse du site et ton jeton.")
-            profiles.isEmpty() && state.lastError != null -> Message(state.lastError)
-            profiles.isEmpty() -> Message("Aucune donnée : installe le script de status line sur ton ordinateur.")
-            else -> profiles.take(maxProfiles).forEachIndexed { index, profile ->
-                if (index > 0) Spacer(GlanceModifier.height(8.dp))
-                ProfileBlock(profile, showName = profiles.size > 1, detailed = detailed)
+            !state.hasToken -> Message(if (small) "Configurer" else "Touche pour configurer l'adresse du site et ton jeton.", colors)
+            shown.isEmpty() && state.lastError != null -> Message(if (small) "Erreur" else state.lastError, colors)
+            shown.isEmpty() -> Message(if (small) "Aucune donnée" else "Aucune donnée pour l'instant.", colors)
+            else -> {
+                Box(modifier = GlanceModifier.defaultWeight().fillMaxWidth()) {
+                    when (config.style) {
+                        WidgetStyle.TEXT -> TextStyleBody(shown, config.effectiveWindow, multi, colors)
+                        WidgetStyle.BARS -> BarsBody(shown, multi, colors)
+                        WidgetStyle.GAUGE -> GaugeBody(shown.first(), config.effectiveWindow, colors)
+                        WidgetStyle.DOUBLE_GAUGE -> DoubleGaugeBody(shown.first(), format, colors)
+                    }
+                }
+                if (!showHeader && stale) {
+                    Text(
+                        "⚠ " + formatAgo(latest),
+                        style = TextStyle(color = fixed(Levels.mid), fontSize = 10.sp, textAlign = TextAlign.Center),
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Message(text: String) {
-    Text(text = text, style = TextStyle(color = color(Palette.muted), fontSize = 12.sp))
+private fun Message(text: String, colors: WidgetColors) {
+    Text(text = text, style = TextStyle(color = colors.muted, fontSize = 12.sp))
 }
 
 @Composable
-private fun ProfileBlock(profile: ProfileUsage, showName: Boolean, detailed: Boolean) {
-    Column(modifier = GlanceModifier.fillMaxWidth()) {
-        if (showName) {
-            Text(
-                text = profile.profile,
-                style = TextStyle(color = color(Palette.accent), fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                maxLines = 1,
-            )
-        }
-        if (detailed) {
-            Gauge("5 h", profile.fiveHour)
-            Spacer(GlanceModifier.height(6.dp))
-            Gauge("7 j", profile.sevenDay)
-        } else {
-            Row(modifier = GlanceModifier.fillMaxWidth()) {
-                Compact("5 h", profile.fiveHour, GlanceModifier.defaultWeight())
-                Compact("7 j", profile.sevenDay, GlanceModifier.defaultWeight())
+private fun ProfileName(profile: ProfileUsage, colors: WidgetColors) {
+    Text(profile.profile, style = TextStyle(color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+}
+
+/** Taille de police adaptée à la place disponible. */
+private fun fontFor(space: Dp, ratio: Float, minSp: Float, maxSp: Float): TextUnit = (space.value * ratio).coerceIn(minSp, maxSp).sp
+
+/** Style Texte : pourcentages seuls, avec l'heure de remise à zéro quand la place le permet. */
+@Composable
+private fun TextStyleBody(profiles: List<ProfileUsage>, window: WidgetWindow, multi: Boolean, colors: WidgetColors) {
+    val size = LocalSize.current
+    if (multi) {
+        Column(modifier = GlanceModifier.fillMaxSize()) {
+            profiles.forEachIndexed { i, profile ->
+                if (i > 0) Spacer(GlanceModifier.height(6.dp))
+                if (profiles.size > 1) ProfileName(profile, colors)
+                Row(modifier = GlanceModifier.fillMaxWidth()) {
+                    entries(profile, window).forEach { e -> TextEntry(e, colors, 22.sp, showReset = true, GlanceModifier.defaultWeight()) }
+                }
             }
+        }
+        return
+    }
+    val list = entries(profiles.first(), window)
+    val horizontal = size.width > size.height * 1.3f
+    val cell = if (horizontal) min(size.width.value / list.size, size.height.value) else min(size.width.value, size.height.value / list.size)
+    val big = fontFor(cell.dp, 0.34f, 14f, 40f)
+    val showReset = cell >= 70f
+    if (horizontal) {
+        Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            list.forEach { TextEntry(it, colors, big, showReset, GlanceModifier.defaultWeight()) }
+        }
+    } else {
+        Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
+            list.forEach { TextEntry(it, colors, big, showReset, GlanceModifier.fillMaxWidth()) }
         }
     }
 }
 
 @Composable
-private fun Compact(label: String, window: LimitWindow, modifier: GlanceModifier) {
-    Column(modifier = modifier) {
-        Text(text = label, style = TextStyle(color = color(Palette.muted), fontSize = 11.sp))
+private fun TextEntry(e: Entry, colors: WidgetColors, fontSize: TextUnit, showReset: Boolean, modifier: GlanceModifier) {
+    val pct = e.window.usedPercentage
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(e.label, style = TextStyle(color = colors.muted, fontSize = 11.sp, textAlign = TextAlign.Center))
         Text(
-            text = formatPercent(window.usedPercentage),
-            style = TextStyle(color = color(levelColor(levelOf(window.usedPercentage))), fontSize = 20.sp, fontWeight = FontWeight.Bold),
+            formatPercent(pct),
+            style = TextStyle(color = levelColor(pct, colors), fontSize = fontSize, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+            maxLines = 1,
         )
+        if (showReset) {
+            Text(formatReset(e.window.resetsAt), style = TextStyle(color = colors.muted, fontSize = 10.sp, textAlign = TextAlign.Center), maxLines = 1)
+        }
+    }
+}
+
+/** Style Barres : une barre horizontale par seuil, avec pourcentage et remise à zéro. */
+@Composable
+private fun BarsBody(profiles: List<ProfileUsage>, multi: Boolean, colors: WidgetColors) {
+    val size = LocalSize.current
+    val showReset = size.height >= 90.dp || multi
+    Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        profiles.forEachIndexed { i, profile ->
+            if (i > 0) Spacer(GlanceModifier.height(8.dp))
+            if (multi && profiles.size > 1) ProfileName(profile, colors)
+            entries(profile, WidgetWindow.BOTH).forEachIndexed { j, e ->
+                if (j > 0) Spacer(GlanceModifier.height(if (showReset) 6.dp else 4.dp))
+                Bar(e, colors, showReset)
+            }
+        }
     }
 }
 
 @Composable
-private fun Gauge(label: String, window: LimitWindow) {
-    val pct = window.usedPercentage
-    val tint = levelColor(levelOf(pct))
+private fun Bar(e: Entry, colors: WidgetColors, showReset: Boolean) {
+    val pct = e.window.usedPercentage
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(text = label, style = TextStyle(color = color(Palette.muted), fontSize = 12.sp))
+            Text(e.label, style = TextStyle(color = colors.muted, fontSize = 12.sp))
             Spacer(GlanceModifier.width(6.dp))
             Text(
-                text = "remise ${formatReset(window.resetsAt)}",
-                style = TextStyle(color = color(Palette.muted), fontSize = 11.sp),
+                if (showReset) "remise ${formatReset(e.window.resetsAt)}" else "",
+                style = TextStyle(color = colors.muted, fontSize = 11.sp),
                 modifier = GlanceModifier.defaultWeight(),
                 maxLines = 1,
             )
-            Text(
-                text = formatPercent(pct),
-                style = TextStyle(color = color(tint), fontSize = 15.sp, fontWeight = FontWeight.Bold),
-            )
+            Text(formatPercent(pct), style = TextStyle(color = levelColor(pct, colors), fontSize = 15.sp, fontWeight = FontWeight.Bold))
         }
         Spacer(GlanceModifier.height(3.dp))
         LinearProgressIndicator(
-            progress = ((pct ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f),
-            modifier = GlanceModifier.fillMaxWidth().height(6.dp).semantics { contentDescription = "$label : ${formatPercent(pct)}" },
-            color = color(tint),
-            backgroundColor = color(Palette.track),
+            progress = fraction(pct),
+            modifier = GlanceModifier.fillMaxWidth().height(6.dp).semantics { contentDescription = "${e.label} : ${formatPercent(pct)}" },
+            color = levelColor(pct, colors),
+            backgroundColor = colors.track,
         )
+    }
+}
+
+/** Anneau(x) dessiné(s) en image, avec le texte centré par-dessus. */
+@Composable
+private fun Ring(rings: List<Pair<Double?, Int>>, ringSize: Dp, colors: WidgetColors, description: String, center: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val density = context.resources.displayMetrics.density
+    val px = (ringSize.value * density).toInt()
+    val stroke = (ringSize.value * density * (if (rings.size > 1) 0.08f else 0.1f)).coerceAtLeast(3f)
+    val bitmap = RingRenderer.render(
+        px,
+        rings.map { (pct, argb) -> RingRenderer.Ring(fraction(pct), argb) },
+        colors.trackArgb,
+        stroke,
+        stroke * 0.35f,
+    )
+    Box(modifier = GlanceModifier.size(ringSize), contentAlignment = Alignment.Center) {
+        Image(provider = ImageProvider(bitmap), contentDescription = description, modifier = GlanceModifier.size(ringSize))
+        center()
+    }
+}
+
+/** Style Jauge simple : un anneau pour le seuil choisi. */
+@Composable
+private fun GaugeBody(profile: ProfileUsage, window: WidgetWindow, colors: WidgetColors) {
+    val context = LocalContext.current
+    val size = LocalSize.current
+    val e = entries(profile, window).first()
+    val pct = e.window.usedPercentage
+    val horizontal = size.width > size.height * 1.5f
+    val showLabel = min(size.width.value, size.height.value) >= 70f
+    val ringSize = (if (horizontal) size.height.value - 4f else min(size.width.value, size.height.value - if (showLabel) 30f else 4f)).coerceAtLeast(30f).dp
+    val ring = @Composable {
+        Ring(listOf(pct to levelArgb(pct, colors, context)), ringSize, colors, "${e.label} : ${formatPercent(pct)}") {
+            Text(
+                formatPercent(pct),
+                style = TextStyle(color = colors.text, fontSize = fontFor(ringSize, 0.22f, 10f, 30f), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                maxLines = 1,
+            )
+        }
+    }
+    if (horizontal) {
+        Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            ring()
+            Spacer(GlanceModifier.width(10.dp))
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                Text(if (e.label == "5 h") "5 heures" else "7 jours", style = TextStyle(color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                Text("remise ${formatReset(e.window.resetsAt)}", style = TextStyle(color = colors.muted, fontSize = 11.sp), maxLines = 1)
+            }
+        }
+    } else {
+        Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
+            ring()
+            if (showLabel) {
+                Spacer(GlanceModifier.height(4.dp))
+                Text("${e.label} · ${formatReset(e.window.resetsAt)}", style = TextStyle(color = colors.muted, fontSize = 11.sp, textAlign = TextAlign.Center), maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Style Jauge double : anneaux 5 h et 7 j, l'un dans l'autre en 1×1, côte à côte ou empilés sinon. */
+@Composable
+private fun DoubleGaugeBody(profile: ProfileUsage, format: WidgetFormat, colors: WidgetColors) {
+    val context = LocalContext.current
+    val size = LocalSize.current
+    val five = profile.fiveHour.usedPercentage
+    val seven = profile.sevenDay.usedPercentage
+    if (format == WidgetFormat.SMALL) {
+        val ringSize = min(size.width.value, size.height.value).coerceAtLeast(30f).dp
+        Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Ring(
+                listOf(five to levelArgb(five, colors, context), seven to levelArgb(seven, colors, context)),
+                ringSize, colors, "5 heures : ${formatPercent(five)}, 7 jours : ${formatPercent(seven)}",
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(formatPercent(five), style = TextStyle(color = levelColor(five, colors), fontSize = fontFor(ringSize, 0.16f, 9f, 20f), fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text(formatPercent(seven), style = TextStyle(color = levelColor(seven, colors), fontSize = fontFor(ringSize, 0.12f, 8f, 15f), fontWeight = FontWeight.Medium), maxLines = 1)
+                }
+            }
+        }
+        return
+    }
+    val horizontal = size.width >= size.height
+    val slot = if (horizontal) min(size.width.value / 2f - 6f, size.height.value - 20f) else min(size.width.value, size.height.value / 2f - 22f)
+    val ringSize = slot.coerceAtLeast(30f).dp
+    val one = @Composable { label: String, window: LimitWindow, modifier: GlanceModifier ->
+        val pct = window.usedPercentage
+        Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+            Ring(listOf(pct to levelArgb(pct, colors, context)), ringSize, colors, "$label : ${formatPercent(pct)}") {
+                Text(formatPercent(pct), style = TextStyle(color = colors.text, fontSize = fontFor(ringSize, 0.22f, 10f, 26f), fontWeight = FontWeight.Bold), maxLines = 1)
+            }
+            Text("$label · ${formatReset(window.resetsAt)}", style = TextStyle(color = colors.muted, fontSize = 10.sp, textAlign = TextAlign.Center), maxLines = 1)
+        }
+    }
+    if (horizontal) {
+        Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            one("5 h", profile.fiveHour, GlanceModifier.defaultWeight())
+            one("7 j", profile.sevenDay, GlanceModifier.defaultWeight())
+        }
+    } else {
+        Column(modifier = GlanceModifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            one("5 h", profile.fiveHour, GlanceModifier.defaultWeight().fillMaxWidth())
+            one("7 j", profile.sevenDay, GlanceModifier.defaultWeight().fillMaxWidth())
+        }
     }
 }
 
 /** Bouton « Actualiser » du widget. */
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        RefreshWorker.refreshNow(context)
-    }
-}
-
-class UsageWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = UsageWidget()
-
-    override fun onEnabled(context: Context) {
-        super.onEnabled(context)
-        RefreshWorker.schedule(context)
         RefreshWorker.refreshNow(context)
     }
 }
