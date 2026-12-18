@@ -73,3 +73,25 @@ Plusieurs abonnements : un profil par compte Claude (« Perso », « Pro »…),
 3. Dans l'application : adresse du site et jeton « Téléphone », puis *Ajouter le widget*.
 
 Le widget se met à jour toutes les 15 minutes (minimum Android) et avec son bouton d'actualisation.
+
+## 5. Relevé programmé (facultatif)
+Sans session Claude Code ouverte, les chiffres ne bougent pas, même si tu utilises Claude sur le web, sur mobile ou dans l'application de bureau. Le workflow **Relevé de consommation** comble ce vide : toutes les 30 minutes, il fait un appel minuscule à Claude Code (environ 600 tokens Haiku) depuis GitHub, lit les seuils de l'abonnement et les envoie au site.
+
+1. Sur ton ordinateur : `claude setup-token`, puis copier le jeton affiché (valable un an).
+2. Sur le site : créer un jeton « GitHub » dans ton espace.
+3. **Settings → Secrets and variables → Actions** du dépôt :
+
+| Type | Nom | Valeur |
+|---|---|---|
+| Secret | `CLAUDE_CODE_OAUTH_TOKEN` | Jeton de l'étape 1 |
+| Secret | `WIDGET_TOKEN` | Jeton de l'étape 2 (`wc_…`) |
+| Variable | `WIDGET_URL` | Adresse du site, ex. `https://widget.mkdevstudio.fr` |
+| Variable | `WIDGET_PROFILE` | Facultatif : profil à mettre à jour (par défaut `Principal`, le même que la status line) |
+| Variable | `RELEVE_ACTIF` | `true` pour activer le relevé |
+
+4. Onglet **Actions → Relevé de consommation → Run workflow** pour un premier essai.
+
+À savoir :
+- Si aucune fenêtre de 5 h n'est en cours, le relevé en ouvre une, comme n'importe quel message.
+- GitHub peut retarder les lancements programmés de quelques minutes. La fréquence se change dans `.github/workflows/releve-consommation.yml` (ligne `cron`, en heure UTC).
+- Le format lu (`rate_limit_event` de Claude Code) n'est pas documenté : s'il change, le relevé échoue avec un message clair et la status line continue de fonctionner.
