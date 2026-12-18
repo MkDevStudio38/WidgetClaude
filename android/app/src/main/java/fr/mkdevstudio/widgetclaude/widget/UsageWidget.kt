@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -174,13 +175,20 @@ private fun WidgetContent(format: WidgetFormat, config: WidgetConfig, state: Set
     val stale = latest != null && System.currentTimeMillis() / 1000 - latest > STALE_AFTER_SECONDS
     val showHeader = size.height >= 96.dp && size.width >= 100.dp
     val pad = if (min(size.width.value, size.height.value) < 80f) 6.dp else 10.dp
+    val headerHeight = if (showHeader) 32.dp else 0.dp
+    val footerHeight = if (!showHeader && stale) 14.dp else 0.dp
+    // Place réellement disponible pour le contenu : sans les marges, l'en-tête et l'alerte.
+    val body = DpSize(
+        (size.width - pad * 2).coerceAtLeast(20.dp),
+        (size.height - pad * 2 - headerHeight - footerHeight).coerceAtLeast(20.dp),
+    )
 
     var root = GlanceModifier.fillMaxSize().cornerRadius(18.dp).padding(pad).clickable(actionStartActivity<MainActivity>())
     colors.background?.let { root = GlanceModifier.fillMaxSize().background(it).cornerRadius(18.dp).padding(pad).clickable(actionStartActivity<MainActivity>()) }
 
     Column(modifier = root) {
         if (showHeader) {
-            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = GlanceModifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Claude", style = TextStyle(color = colors.text, fontWeight = FontWeight.Medium, fontSize = 13.sp))
                 Spacer(GlanceModifier.width(6.dp))
                 Text(
@@ -206,10 +214,10 @@ private fun WidgetContent(format: WidgetFormat, config: WidgetConfig, state: Set
             else -> {
                 Box(modifier = GlanceModifier.defaultWeight().fillMaxWidth()) {
                     when (config.style) {
-                        WidgetStyle.TEXT -> TextStyleBody(shown, config.effectiveWindow, multi, colors)
-                        WidgetStyle.BARS -> BarsBody(shown, multi, colors)
-                        WidgetStyle.GAUGE -> GaugeBody(shown.first(), config.effectiveWindow, colors)
-                        WidgetStyle.DOUBLE_GAUGE -> DoubleGaugeBody(shown.first(), format, colors)
+                        WidgetStyle.TEXT -> TextStyleBody(shown, config.effectiveWindow, multi, colors, body)
+                        WidgetStyle.BARS -> BarsBody(shown, multi, colors, body)
+                        WidgetStyle.GAUGE -> GaugeBody(shown.first(), config.effectiveWindow, colors, body)
+                        WidgetStyle.DOUBLE_GAUGE -> DoubleGaugeBody(shown.first(), format, colors, body)
                     }
                 }
                 if (!showHeader && stale) {
@@ -240,8 +248,7 @@ private fun fontFor(space: Dp, ratio: Float, minSp: Float, maxSp: Float): TextUn
 
 /** Style Texte : pourcentages seuls, avec l'heure de remise à zéro quand la place le permet. */
 @Composable
-private fun TextStyleBody(profiles: List<ProfileUsage>, window: WidgetWindow, multi: Boolean, colors: WidgetColors) {
-    val size = LocalSize.current
+private fun TextStyleBody(profiles: List<ProfileUsage>, window: WidgetWindow, multi: Boolean, colors: WidgetColors, size: DpSize) {
     if (multi) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
             profiles.forEachIndexed { i, profile ->
@@ -288,8 +295,7 @@ private fun TextEntry(e: Entry, colors: WidgetColors, fontSize: TextUnit, showRe
 
 /** Style Barres : une barre horizontale par seuil, avec pourcentage et remise à zéro. */
 @Composable
-private fun BarsBody(profiles: List<ProfileUsage>, multi: Boolean, colors: WidgetColors) {
-    val size = LocalSize.current
+private fun BarsBody(profiles: List<ProfileUsage>, multi: Boolean, colors: WidgetColors, size: DpSize) {
     val showReset = size.height >= 90.dp || multi
     Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         profiles.forEachIndexed { i, profile ->
@@ -350,19 +356,18 @@ private fun Ring(rings: List<Pair<Double?, Int>>, ringSize: Dp, colors: WidgetCo
 
 /** Style Jauge simple : un anneau pour le seuil choisi. */
 @Composable
-private fun GaugeBody(profile: ProfileUsage, window: WidgetWindow, colors: WidgetColors) {
+private fun GaugeBody(profile: ProfileUsage, window: WidgetWindow, colors: WidgetColors, size: DpSize) {
     val context = LocalContext.current
-    val size = LocalSize.current
     val e = entries(profile, window).first()
     val pct = e.window.usedPercentage
     val horizontal = size.width > size.height * 1.5f
     val showLabel = min(size.width.value, size.height.value) >= 70f
-    val ringSize = (if (horizontal) size.height.value - 4f else min(size.width.value, size.height.value - if (showLabel) 30f else 4f)).coerceAtLeast(30f).dp
+    val ringSize = (if (horizontal) min(size.height.value, size.width.value * 0.45f) else min(size.width.value, size.height.value - if (showLabel) 20f else 0f)).coerceAtLeast(24f).dp
     val ring = @Composable {
         Ring(listOf(pct to levelArgb(pct, colors, context)), ringSize, colors, "${e.label} : ${formatPercent(pct)}") {
             Text(
                 formatPercent(pct),
-                style = TextStyle(color = colors.text, fontSize = fontFor(ringSize, 0.22f, 10f, 30f), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                style = TextStyle(color = colors.text, fontSize = fontFor(ringSize, 0.19f, 9f, 26f), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
                 maxLines = 1,
             )
         }
@@ -389,34 +394,33 @@ private fun GaugeBody(profile: ProfileUsage, window: WidgetWindow, colors: Widge
 
 /** Style Jauge double : anneaux 5 h et 7 j, l'un dans l'autre en 1×1, côte à côte ou empilés sinon. */
 @Composable
-private fun DoubleGaugeBody(profile: ProfileUsage, format: WidgetFormat, colors: WidgetColors) {
+private fun DoubleGaugeBody(profile: ProfileUsage, format: WidgetFormat, colors: WidgetColors, size: DpSize) {
     val context = LocalContext.current
-    val size = LocalSize.current
     val five = profile.fiveHour.usedPercentage
     val seven = profile.sevenDay.usedPercentage
     if (format == WidgetFormat.SMALL) {
-        val ringSize = min(size.width.value, size.height.value).coerceAtLeast(30f).dp
+        val ringSize = min(size.width.value, size.height.value).coerceAtLeast(24f).dp
         Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Ring(
                 listOf(five to levelArgb(five, colors, context), seven to levelArgb(seven, colors, context)),
                 ringSize, colors, "5 heures : ${formatPercent(five)}, 7 jours : ${formatPercent(seven)}",
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(formatPercent(five), style = TextStyle(color = levelColor(five, colors), fontSize = fontFor(ringSize, 0.16f, 9f, 20f), fontWeight = FontWeight.Bold), maxLines = 1)
-                    Text(formatPercent(seven), style = TextStyle(color = levelColor(seven, colors), fontSize = fontFor(ringSize, 0.12f, 8f, 15f), fontWeight = FontWeight.Medium), maxLines = 1)
+                    Text(formatPercent(five), style = TextStyle(color = levelColor(five, colors), fontSize = fontFor(ringSize, 0.15f, 8f, 18f), fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text(formatPercent(seven), style = TextStyle(color = levelColor(seven, colors), fontSize = fontFor(ringSize, 0.11f, 7f, 14f), fontWeight = FontWeight.Medium), maxLines = 1)
                 }
             }
         }
         return
     }
     val horizontal = size.width >= size.height
-    val slot = if (horizontal) min(size.width.value / 2f - 6f, size.height.value - 20f) else min(size.width.value, size.height.value / 2f - 22f)
-    val ringSize = slot.coerceAtLeast(30f).dp
+    val slot = if (horizontal) min(size.width.value / 2f - 8f, size.height.value - 18f) else min(size.width.value - 4f, size.height.value / 2f - 18f)
+    val ringSize = slot.coerceAtLeast(24f).dp
     val one = @Composable { label: String, window: LimitWindow, modifier: GlanceModifier ->
         val pct = window.usedPercentage
         Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
             Ring(listOf(pct to levelArgb(pct, colors, context)), ringSize, colors, "$label : ${formatPercent(pct)}") {
-                Text(formatPercent(pct), style = TextStyle(color = colors.text, fontSize = fontFor(ringSize, 0.22f, 10f, 26f), fontWeight = FontWeight.Bold), maxLines = 1)
+                Text(formatPercent(pct), style = TextStyle(color = colors.text, fontSize = fontFor(ringSize, 0.19f, 9f, 24f), fontWeight = FontWeight.Bold), maxLines = 1)
             }
             Text("$label · ${formatReset(window.resetsAt)}", style = TextStyle(color = colors.muted, fontSize = 10.sp, textAlign = TextAlign.Center), maxLines = 1)
         }
