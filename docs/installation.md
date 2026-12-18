@@ -18,6 +18,7 @@ Trois morceaux : le **relais PHP** sur Hostinger, le **script de status line** s
 | Secret | `SSH_PORT` | Port SSH, en général `65002` |
 | Secret | `SSH_USER` | Utilisateur SSH (`u123456789`) |
 | Secret | `SSH_PRIVATE_KEY` | Clé privée d'une paire dédiée au déploiement (voir plus bas) |
+| Secret | `SSH_KNOWN_HOSTS` | Facultatif mais conseillé : empreinte du serveur (voir plus bas) |
 | Secret | `DB_HOST` | `localhost` en général |
 | Secret | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Base MySQL créée dans hPanel |
 | Secret | `SMTP_USER`, `SMTP_PASSWORD` | Boîte mail Hostinger qui envoie les invitations |
@@ -27,7 +28,14 @@ Trois morceaux : le **relais PHP** sur Hostinger, le **script de status line** s
 | Variable | `MAIL_FROM` | Facultatif : expéditeur des emails (par défaut `SMTP_USER`) |
 | Variable | `DEPLOY_ON_PUSH` | Facultatif : `true` pour déployer à chaque fusion sur `main` |
 
-Clé SSH de déploiement : `ssh-keygen -t ed25519 -f widget-claude-deploy -N ""`, coller `widget-claude-deploy.pub` dans hPanel → Accès SSH → Clés SSH, et le contenu de `widget-claude-deploy` dans le secret `SSH_PRIVATE_KEY`.
+Clé SSH de déploiement, en se connectant en SSH à Hostinger :
+
+1. `ssh-keygen -t ed25519 -f ~/.ssh/widget-claude-deploy -N ""` (si ed25519 est refusé : `-t rsa -b 4096`).
+2. `cat ~/.ssh/widget-claude-deploy.pub >> ~/.ssh/authorized_keys` pour autoriser la clé (inutile de passer par le formulaire de hPanel, qui n'accepte que la clé publique sur une seule ligne).
+3. `cat ~/.ssh/widget-claude-deploy` : copier tout le texte, de `-----BEGIN` à `-----END …-----` compris, dans le secret `SSH_PRIVATE_KEY`.
+4. `rm ~/.ssh/widget-claude-deploy` : la clé privée n'a rien à faire sur le serveur.
+
+Empreinte du serveur (`SSH_KNOWN_HOSTS`) : depuis ton ordinateur, `ssh-keyscan -p 65002 ADRESSE_DU_SERVEUR` et coller toutes les lignes affichées. Sans ce secret, le workflow essaie de la lire lui-même (trois essais) puis l'accepte à la première connexion.
 
 ### Secrets de signature Android (facultatifs, niveau dépôt)
 **Settings → Secrets and variables → Actions**. Sans eux, le workflow produit seulement un APK de debug, installable à la main.
