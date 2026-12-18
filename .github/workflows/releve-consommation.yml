@@ -7,7 +7,8 @@ name: Relevé de consommation
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    # Pas à l'heure pile ni à la demie : GitHub y est surchargé et peut sauter des lancements.
+    - cron: "11,41 * * * *"
   workflow_dispatch:
 
 concurrency: releve-consommation

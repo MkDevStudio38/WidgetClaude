@@ -179,7 +179,7 @@ name: Relevé Widget Claude
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "11,41 * * * *"
   workflow_dispatch:
 
 jobs:
@@ -200,7 +200,7 @@ jobs:
 YAML); ?>
     <textarea id="releve-workflow" class="code-field" rows="23" readonly spellcheck="false"><?= $e($releveWorkflow) ?></textarea>
     <button type="button" class="button button-secondary" data-copy="#releve-workflow">Copier</button>
-    <p class="hint">Dans un dépôt privé, GitHub offre 2 000 minutes d'exécution par mois ; ce relevé en utilise environ 1 500. Pour économiser, remplace <code>*/30</code> par <code>0</code> (un relevé par heure). Si aucune fenêtre de 5 h n'est en cours, un relevé en ouvre une, comme n'importe quel message. Ton jeton d'abonnement reste dans ton GitHub et n'est jamais envoyé à ce site. Si ta status line utilise un autre profil que « Principal », ajoute la variable <code>WIDGET_PROFILE</code> avec ce nom.</p>
+    <p class="hint">Dans un dépôt privé, GitHub offre 2 000 minutes d'exécution par mois ; ce relevé en utilise environ 1 500. Pour économiser, remplace <code>11,41</code> par <code>11</code> (un relevé par heure). Si aucune fenêtre de 5 h n'est en cours, un relevé en ouvre une, comme n'importe quel message. Ton jeton d'abonnement reste dans ton GitHub et n'est jamais envoyé à ce site. Si ta status line utilise un autre profil que « Principal », ajoute la variable <code>WIDGET_PROFILE</code> avec ce nom.</p>
 </section>
 
 <section class="card narrow-form" id="mot-de-passe">
