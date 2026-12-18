@@ -5,3 +5,5 @@
 /storage/uploads/*
 !/storage/uploads/.gitkeep
 /.phpunit.cache/
+/storage/app/*
+!/storage/app/.gitkeep

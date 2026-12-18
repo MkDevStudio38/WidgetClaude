@@ -1,20 +1,28 @@
 name: Relais PHP (déploiement Hostinger)
 
-# Déploie server/ dans le dossier du site sur Hostinger par SSH, écrit le .env à partir des secrets,
-# puis applique les migrations. Lancement manuel (onglet Actions) ou automatique à chaque fusion sur main
+# Compile l'APK Android, déploie server/ dans le dossier du site sur Hostinger par SSH, écrit le .env
+# à partir des secrets, dépose l'APK dans storage/app (téléchargeable une fois connecté), puis applique
+# les migrations. Lancement manuel (onglet Actions) ou automatique à chaque fusion sur main
 # quand la variable DEPLOY_ON_PUSH vaut true.
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["server/**"]
+    paths: ["server/**", "android/**"]
 
 concurrency: deploiement-relais
 
 jobs:
-  deploy:
+  apk:
     if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_ON_PUSH == 'true'
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+    permissions:
+      contents: write
+
+  deploy:
+    needs: apk
     runs-on: ubuntu-latest
     environment: production
     defaults:
@@ -27,6 +35,22 @@ jobs:
           php-version: "8.2"
           coverage: none
       - run: composer install --no-dev --optimize-autoloader --no-interaction --no-progress
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: widget-claude-apk
+          path: ${{ runner.temp }}/apk
+
+      - name: APK pour le site
+        run: |
+          dir="$RUNNER_TEMP/apk"; out="$RUNNER_TEMP/site-apk"; mkdir -p "$out"
+          apk=$(find "$dir" -name 'app-release.apk' | head -n 1); signed=true
+          if [ -z "$apk" ]; then apk=$(find "$dir" -name 'app-debug.apk' | head -n 1); signed=false; fi
+          [ -n "$apk" ] || { echo "::error::Aucun APK produit par la compilation Android."; exit 1; }
+          cp "$apk" "$out/widget-claude.apk"
+          version=$(sed -n 's/.*versionName *= *"\(.*\)".*/\1/p' ../android/app/build.gradle.kts | head -n 1)
+          printf '{"version":"%s","date":"%s","signed":%s,"commit":"%s"}\n' "$version" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$signed" "${GITHUB_SHA::7}" > "$out/widget-claude.json"
+          cat "$out/widget-claude.json"
 
       - name: Clé SSH
         env:
@@ -127,6 +151,8 @@ jobs:
             --exclude '.env' --exclude 'storage/' --exclude 'tests/' --exclude 'phpunit.xml' --exclude '.phpunit.cache/' \
             ./ "deploiement:$DEPLOY_PATH/"
           rsync -az -e "$SSH" --chmod=F600 .env "deploiement:$DEPLOY_PATH/.env"
+          $SSH deploiement "mkdir -p '$DEPLOY_PATH/storage/app'"
+          rsync -az -e "$SSH" --chmod=F644 "$RUNNER_TEMP/site-apk/" "deploiement:$DEPLOY_PATH/storage/app/"
           $SSH deploiement "cd '$DEPLOY_PATH' && mkdir -p storage/logs storage/uploads && ${PHP_BIN:-php} bin/migrate.php && ${PHP_BIN:-php} bin/check.php"
 
       - name: Nettoyage

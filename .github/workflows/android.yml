@@ -8,6 +8,8 @@ on:
   pull_request:
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
+  # Appelé par le déploiement du relais, qui dépose l'APK sur le site
+  workflow_call:
 
 permissions:
   contents: write

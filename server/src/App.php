@@ -25,6 +25,7 @@ use App\Repository\PasswordResetRepository;
 use App\Repository\RememberTokenRepository;
 use App\Repository\UsageRepository;
 use App\Repository\UserRepository;
+use App\Service\ApkStore;
 use App\Service\AuthService;
 use App\Service\LogMailer;
 use App\Service\Mailer;
@@ -74,7 +75,7 @@ final class App
 
         $media = new MediaStore((string) $config->get('UPLOADS_DIR', $rootDir . '/storage/uploads'));
         $authController = new AuthController($this->auth, $this->view, $session);
-        $espace = new EspaceController($this->view, $session, $this->auth, $tokens, $usage, $this->pages, $appUrl);
+        $espace = new EspaceController($this->view, $session, $this->auth, $tokens, $usage, $this->pages, $appUrl, new ApkStore((string) $config->get('APK_DIR', $rootDir . '/storage/app')));
         $admin = new AdminController($this->view, $session, $this->settings, $invitations, $users, $this->pages, $mailer, $appUrl, $media);
         $api = new ApiController($tokens, $usage);
 
@@ -105,6 +106,7 @@ final class App
         $r->post('/jetons/{id}/supprimer', $this->requireUser([$espace, 'deleteToken']));
         $r->post('/profils/supprimer', $this->requireUser([$espace, 'deleteProfile']));
         $r->post('/mot-de-passe', $this->requireUser([$espace, 'updatePassword']));
+        $r->get('/application/' . ApkStore::FILE, $this->requireUser([$espace, 'downloadApk']));
 
         // Administration
         $r->get('/admin', $this->requireAdmin([$admin, 'index']));

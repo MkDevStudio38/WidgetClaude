@@ -15,6 +15,7 @@ final class Response
         public readonly int $status = 200,
         public readonly array $headers = [],
         public readonly array $cookies = [],
+        public readonly ?string $file = null,
     ) {
     }
 
@@ -24,7 +25,7 @@ final class Response
         $cookies = $this->cookies;
         $cookies[] = ['name' => $name, 'value' => $value, 'expires' => $expires, 'secure' => $secure];
 
-        return new self($this->body, $this->status, $this->headers, $cookies);
+        return new self($this->body, $this->status, $this->headers, $cookies, $this->file);
     }
 
     public static function html(string $body, int $status = 200): self
@@ -40,6 +41,17 @@ final class Response
             $status,
             ['Content-Type' => 'application/json; charset=utf-8'],
         );
+    }
+
+    /** Fichier envoyé par morceaux (sans le charger en mémoire), proposé au téléchargement sous downloadName. */
+    public static function file(string $path, string $contentType, string $downloadName): self
+    {
+        return new self('', 200, [
+            'Content-Type' => $contentType,
+            'Content-Length' => (string) filesize($path),
+            'Content-Disposition' => 'attachment; filename="' . $downloadName . '"',
+            'Cache-Control' => 'private, no-cache',
+        ], [], $path);
     }
 
     public static function redirect(string $location, int $status = 303): self
@@ -64,6 +76,11 @@ final class Response
                 'httponly' => true,
                 'samesite' => 'Lax',
             ]);
+        }
+        if ($this->file !== null) {
+            readfile($this->file);
+
+            return;
         }
         echo $this->body;
     }

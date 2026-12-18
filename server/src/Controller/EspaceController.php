@@ -11,6 +11,7 @@ use App\Core\View;
 use App\Repository\ApiTokenRepository;
 use App\Repository\PageRepository;
 use App\Repository\UsageRepository;
+use App\Service\ApkStore;
 use App\Service\AuthService;
 
 /**
@@ -26,6 +27,7 @@ final class EspaceController
         private readonly UsageRepository $usage,
         private readonly PageRepository $pages,
         private readonly string $appUrl,
+        private readonly ApkStore $apk,
     ) {
     }
 
@@ -78,6 +80,24 @@ final class EspaceController
         return Response::redirect('/');
     }
 
+    /**
+     * Téléchargement de l'APK, réservé aux comptes connectés.
+     *
+     * @param array<string, mixed> $user
+     */
+    public function downloadApk(Request $request, array $user): Response
+    {
+        $path = $this->apk->path();
+        if ($path === null) {
+            return Response::html($this->view->render('error', [
+                'title' => 'Application indisponible',
+                'message' => "L'application n'a pas encore été déposée sur le site. Elle le sera au prochain déploiement.",
+            ]), 404);
+        }
+
+        return Response::file($path, ApkStore::CONTENT_TYPE, ApkStore::FILE);
+    }
+
     /** @param array<string, mixed> $user */
     public function updatePassword(Request $request, array $user): Response
     {
@@ -113,6 +133,7 @@ final class EspaceController
             'errors' => $errors,
             'guide' => $this->pages->find('installation'),
             'appUrl' => rtrim($this->appUrl, '/'),
+            'apk' => $this->apk->info(),
         ]));
     }
 }

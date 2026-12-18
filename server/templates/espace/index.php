@@ -7,6 +7,7 @@
 /** @var array<string, string> $errors */
 /** @var array{title: string, body: string}|null $guide */
 /** @var string $appUrl */
+/** @var array{version: string, date: ?string, signed: bool, size: int}|null $apk */
 $paris = new \DateTimeZone('Europe/Paris');
 $when = static function (?int $epoch) use ($paris): string {
     if ($epoch === null) {
@@ -153,6 +154,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\.claude\widget-claude
     <p class="hint">Si tu as déjà une status line, le script l'appelle quand même : indique sa commande à la question « status line existante ».</p>
 
     <h3>2. Sur le téléphone</h3>
+    <?php if ($apk !== null): ?>
+        <p><a class="button" href="/application/widget-claude.apk" download>Télécharger l'application</a></p>
+        <p class="hint"><?= $apk['version'] !== '' ? 'Version ' . $e($apk['version']) . ' · ' : '' ?><?= $e(number_format($apk['size'] / 1048576, 1, ',', ' ')) ?> Mo<?php if ($apk['date'] !== null): ?> · compilée le <?= $e((new \DateTimeImmutable($apk['date']))->setTimezone($paris)->format('d/m/Y à H:i')) ?><?php endif; ?></p>
+        <p class="hint">Ouvre cette page sur le téléphone pour télécharger directement. Android demande d'autoriser l'installation depuis le navigateur la première fois.<?php if (!$apk['signed']): ?> Version de test : pour installer une nouvelle version, désinstalle d'abord l'ancienne.<?php endif; ?></p>
+    <?php else: ?>
+        <p class="hint">L'application sera proposée ici au prochain déploiement du site.</p>
+    <?php endif; ?>
     <p>Crée un second jeton (par exemple « Téléphone »), installe l'application Widget Claude, saisis l'adresse <code><?= $e($appUrl) ?></code> et ce jeton, puis ajoute le widget sur l'écran d'accueil (appui long sur l'écran, Widgets, Widget Claude).</p>
 </section>
 
