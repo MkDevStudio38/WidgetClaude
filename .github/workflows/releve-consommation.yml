@@ -1,0 +1,42 @@
+name: Relevé de consommation
+
+# Toutes les 30 minutes, relève les seuils 5 h et 7 jours de l'abonnement avec un appel minuscule à
+# Claude Code (environ 600 tokens Haiku) et les envoie au site, pour que le widget reste à jour même
+# sans session Claude Code ouverte sur un PC. Actif seulement si la variable RELEVE_ACTIF vaut true.
+# GitHub peut retarder les lancements programmés de quelques minutes.
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+concurrency: releve-consommation
+
+permissions:
+  contents: read
+
+jobs:
+  releve:
+    if: vars.RELEVE_ACTIF == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: server/public/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Claude Code
+        run: npm install -g @anthropic-ai/claude-code --no-fund --no-audit --loglevel=error
+      - name: Relevé et envoi
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          WIDGET_TOKEN: ${{ secrets.WIDGET_TOKEN }}
+          WIDGET_URL: ${{ vars.WIDGET_URL }}
+          WIDGET_PROFILE: ${{ vars.WIDGET_PROFILE }}
+        run: |
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || { echo "::error::Secret CLAUDE_CODE_OAUTH_TOKEN manquant (claude setup-token)."; exit 1; }
+          [ -n "$WIDGET_TOKEN" ] || { echo "::error::Secret WIDGET_TOKEN manquant (jeton créé dans ton espace du site)."; exit 1; }
+          [ -n "$WIDGET_URL" ] || { echo "::error::Variable WIDGET_URL manquante (adresse du site)."; exit 1; }
+          bash server/public/scripts/widget-claude-releve.sh
