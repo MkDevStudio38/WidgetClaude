@@ -91,7 +91,10 @@ Sans session Claude Code ouverte, les chiffres ne bougent pas, même si tu utili
 
 4. Onglet **Actions → Relevé de consommation → Run workflow** pour un premier essai.
 
+**Pour un invité** : le workflow de ce dépôt tourne avec ton abonnement, il ne sert qu'à toi. Chaque invité suit le pas à pas « 3. Relevé programmé » de son espace sur le site : un dépôt GitHub privé à lui, deux secrets et un fichier `.github/workflows/releve.yml` à copier (l'adresse du site y est déjà remplie). Son jeton d'abonnement reste dans son GitHub.
+
 À savoir :
+- Ce dépôt étant public, GitHub désactive les workflows programmés après 60 jours sans aucun commit : il suffit alors de le réactiver dans l'onglet Actions.
 - Si aucune fenêtre de 5 h n'est en cours, le relevé en ouvre une, comme n'importe quel message.
 - GitHub peut retarder les lancements programmés de quelques minutes. La fréquence se change dans `.github/workflows/releve-consommation.yml` (ligne `cron`, en heure UTC).
 - Le format lu (`rate_limit_event` de Claude Code) n'est pas documenté : s'il change, le relevé échoue avec un message clair et la status line continue de fonctionner.
