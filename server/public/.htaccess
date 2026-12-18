@@ -1,0 +1,8 @@
+# Toutes les URL qui ne correspondent pas à un fichier passent par index.php
+Options -Indexes
+RewriteEngine On
+# Transmet l'en-tête Authorization (jetons de l'API) à PHP
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [QSA,L]
