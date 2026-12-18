@@ -1,14 +1,12 @@
 name: Relevé de consommation
 
-# Toutes les 30 minutes, relève les seuils 5 h et 7 jours de l'abonnement avec un appel minuscule à
-# Claude Code (environ 600 tokens Haiku) et les envoie au site, pour que le widget reste à jour même
-# sans session Claude Code ouverte sur un PC. Actif seulement si la variable RELEVE_ACTIF vaut true.
-# GitHub peut retarder les lancements programmés de quelques minutes.
+# Relève les seuils 5 h et 7 jours de l'abonnement avec un appel minuscule à Claude Code
+# (environ 600 tokens Haiku) et les envoie au site, pour que le widget reste à jour même sans session
+# Claude Code ouverte sur un PC. Actif seulement si la variable RELEVE_ACTIF vaut true.
+# Lancé toutes les 30 minutes par le site (tâche cron Hostinger bin/lancer-releves.php, via l'API
+# workflow_dispatch) : le planning « schedule » de GitHub ne se déclenchait pas.
 
 on:
-  schedule:
-    # Pas à l'heure pile ni à la demie : GitHub y est surchargé et peut sauter des lancements.
-    - cron: "11,41 * * * *"
   workflow_dispatch:
 
 concurrency: releve-consommation

@@ -154,6 +154,7 @@ jobs:
           $SSH deploiement "mkdir -p '$DEPLOY_PATH/storage/app'"
           rsync -az -e "$SSH" --chmod=F644 "$RUNNER_TEMP/site-apk/" "deploiement:$DEPLOY_PATH/storage/app/"
           $SSH deploiement "cd '$DEPLOY_PATH' && mkdir -p storage/logs storage/uploads && ${PHP_BIN:-php} bin/migrate.php && ${PHP_BIN:-php} bin/check.php"
+          echo "Tâche cron Hostinger des relevés (toutes les 30 min, minutes 11,41) : ${PHP_BIN:-php} $DEPLOY_PATH/bin/lancer-releves.php"
 
       - name: Nettoyage
         if: always()

@@ -8,6 +8,8 @@
 /** @var array{title: string, body: string}|null $guide */
 /** @var string $appUrl */
 /** @var array{version: string, date: ?string, signed: bool, size: int}|null $apk */
+/** @var list<array<string, mixed>> $releves */
+/** @var array{repo?: string, workflow?: string} $releveOld */
 $paris = new \DateTimeZone('Europe/Paris');
 $when = static function (?int $epoch) use ($paris): string {
     if ($epoch === null) {
@@ -164,22 +166,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\.claude\widget-claude
     <p>Crée un second jeton (par exemple « Téléphone »), installe l'application Widget Claude, saisis l'adresse <code><?= $e($appUrl) ?></code> et ce jeton, puis ajoute le widget sur l'écran d'accueil (appui long sur l'écran, Widgets, Widget Claude).</p>
 
     <h3 id="releve">3. Relevé programmé (facultatif)</h3>
-    <p>Les chiffres ne changent que pendant une session Claude Code. Si tu utilises surtout Claude sur le web, sur mobile ou dans l'application de bureau, un relevé automatique peut les mettre à jour toutes les 30 minutes depuis GitHub, même quand ton ordinateur est éteint. Chaque relevé fait un appel minuscule à Claude (environ 600 tokens Haiku). Il te faut un compte GitHub (gratuit).</p>
+    <p>Les chiffres ne changent que pendant une session Claude Code. Si tu utilises surtout Claude sur le web, sur mobile ou dans l'application de bureau, un relevé automatique peut les mettre à jour toutes les 30 minutes, même quand ton ordinateur est éteint. Le site lance le relevé dans ton propre dépôt GitHub, qui fait un appel minuscule à Claude (environ 600 tokens Haiku). Il te faut un compte GitHub (gratuit).</p>
     <ol class="steps">
         <li>Sur ton ordinateur, dans un terminal : <code>claude setup-token</code>. Copie le jeton affiché, valable un an.</li>
         <li>Ci-dessus, crée un jeton « GitHub ».</li>
         <li>Sur GitHub, crée un dépôt <strong>privé</strong> (bouton <em>New repository</em>), par exemple <code>widget-claude-releve</code>.</li>
         <li>Dans ce dépôt, <em>Settings → Secrets and variables → Actions → New repository secret</em> : <code>CLAUDE_CODE_OAUTH_TOKEN</code> (jeton de l'étape 1), puis <code>WIDGET_TOKEN</code> (jeton de l'étape 2).</li>
         <li><em>Add file → Create new file</em>, nom <code>.github/workflows/releve.yml</code>, colle le modèle ci-dessous et valide (<em>Commit changes</em>).</li>
-        <li>Onglet <em>Actions → Relevé Widget Claude → Run workflow</em> pour un premier essai. Recharge cette page : ta carte est à jour.</li>
+        <li>Crée un <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">jeton GitHub à accès précis</a> : <em>Repository access → Only select repositories</em> avec ce seul dépôt, puis <em>Permissions → Actions : Read and write</em>. Ce jeton permet seulement de lancer le relevé.</li>
+        <li>Enregistre le dépôt et ce jeton dans le formulaire ci-dessous, puis clique sur <em>Lancer maintenant</em> pour un premier essai. Recharge la page deux minutes plus tard : ta carte est à jour.</li>
     </ol>
     <label for="releve-workflow">Modèle <code>.github/workflows/releve.yml</code></label>
     <?php $releveWorkflow = str_replace('URL_DU_SITE', $appUrl, <<<'YAML'
 name: Relevé Widget Claude
 
+# Lancé toutes les 30 minutes par le site Widget Claude (ou à la main : Actions → Run workflow).
 on:
-  schedule:
-    - cron: "11,41 * * * *"
   workflow_dispatch:
 
 jobs:
@@ -198,9 +200,53 @@ jobs:
           WIDGET_URL: URL_DU_SITE
           WIDGET_PROFILE: ${{ vars.WIDGET_PROFILE }}
 YAML); ?>
-    <textarea id="releve-workflow" class="code-field" rows="23" readonly spellcheck="false"><?= $e($releveWorkflow) ?></textarea>
+    <textarea id="releve-workflow" class="code-field" rows="21" readonly spellcheck="false"><?= $e($releveWorkflow) ?></textarea>
     <button type="button" class="button button-secondary" data-copy="#releve-workflow">Copier</button>
-    <p class="hint">Dans un dépôt privé, GitHub offre 2 000 minutes d'exécution par mois ; ce relevé en utilise environ 1 500. Pour économiser, remplace <code>11,41</code> par <code>11</code> (un relevé par heure). Si aucune fenêtre de 5 h n'est en cours, un relevé en ouvre une, comme n'importe quel message. Ton jeton d'abonnement reste dans ton GitHub et n'est jamais envoyé à ce site. Si ta status line utilise un autre profil que « Principal », ajoute la variable <code>WIDGET_PROFILE</code> avec ce nom.</p>
+    <p class="hint">Dans un dépôt privé, GitHub offre 2 000 minutes d'exécution par mois ; ce relevé en utilise environ 1 500. Si aucune fenêtre de 5 h n'est en cours, un relevé en ouvre une, comme n'importe quel message. Ton jeton d'abonnement Claude reste dans ton GitHub et n'est jamais envoyé à ce site ; le jeton GitHub est gardé chiffré. Si ta status line utilise un autre profil que « Principal », ajoute la variable <code>WIDGET_PROFILE</code> avec ce nom.</p>
+
+    <h3>Mes relevés</h3>
+    <?php if ($releves !== []): ?>
+        <ul class="releve-list">
+            <?php foreach ($releves as $rl): ?>
+                <?php $failed = $rl['last_status'] !== null && $rl['last_run_at'] !== $rl['last_ok_at']; ?>
+                <li>
+                    <div class="releve-head">
+                        <strong><?= $e($rl['repo']) ?></strong>
+                        <span class="hint"><?= $e($rl['workflow']) ?> · branche <?= $e($rl['ref']) ?> · jeton <code><?= $e($rl['token_hint']) ?></code></span>
+                    </div>
+                    <p class="hint">Dernier lancement : <?= $e($ago($rl['last_run_at'] !== null ? (int) strtotime($rl['last_run_at'] . ' UTC') : null)) ?></p>
+                    <?php if ($rl['last_status'] !== null): ?><p class="<?= $failed ? 'field-error' : 'hint' ?>"><?= $e($rl['last_status']) ?></p><?php endif; ?>
+                    <div class="releve-actions">
+                        <form method="post" action="/releves/<?= (int) $rl['id'] ?>/lancer" class="inline">
+                            <?= $csrf->field() ?>
+                            <button type="submit" class="button button-secondary">Lancer maintenant</button>
+                        </form>
+                        <form method="post" action="/releves/<?= (int) $rl['id'] ?>/supprimer" class="inline">
+                            <?= $csrf->field() ?>
+                            <button type="submit" class="link-button danger">Supprimer</button>
+                        </form>
+                    </div>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    <?php else: ?>
+        <p class="hint">Aucun relevé enregistré pour l'instant.</p>
+    <?php endif; ?>
+
+    <form method="post" action="/releves" class="narrow-form" novalidate>
+        <?= $csrf->field() ?>
+        <label for="releve-repo">Dépôt GitHub</label>
+        <input id="releve-repo" name="repo" type="text" maxlength="140" placeholder="ex. ton-compte/widget-claude-releve" value="<?= $e($releveOld['repo'] ?? '') ?>" required autocomplete="off" spellcheck="false">
+        <?= $fieldError('releve_repo') ?>
+        <label for="releve-workflow-file">Fichier du workflow</label>
+        <input id="releve-workflow-file" name="workflow" type="text" maxlength="100" value="<?= $e($releveOld['workflow'] ?? 'releve.yml') ?>" required autocomplete="off" spellcheck="false">
+        <?= $fieldError('releve_workflow') ?>
+        <label for="releve-token">Jeton GitHub</label>
+        <input id="releve-token" name="github_token" type="password" placeholder="github_pat_…" required autocomplete="off" spellcheck="false" aria-describedby="releve-token-hint">
+        <p class="hint" id="releve-token-hint">Pour changer le jeton d'un relevé existant, enregistre de nouveau le même dépôt.</p>
+        <?= $fieldError('releve_token') ?>
+        <button type="submit" class="button">Enregistrer le relevé</button>
+    </form>
 </section>
 
 <section class="card narrow-form" id="mot-de-passe">

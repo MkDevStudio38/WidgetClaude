@@ -123,3 +123,11 @@ details summary { cursor: pointer; color: var(--accent); min-height: 32px; }
 .steps { padding-left: 1.4em; }
 .steps li { margin-bottom: 8px; }
 .code-field { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85rem; line-height: 1.5; white-space: pre; overflow-x: auto; }
+
+/* Relevés programmés */
+.releve-list { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; gap: .75rem; }
+.releve-list li { border: 1px solid var(--border, rgba(255, 255, 255, .12)); border-radius: 10px; padding: .875rem 1rem; }
+.releve-list p { margin: .25rem 0 0; }
+.releve-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; }
+.releve-head strong { overflow-wrap: anywhere; }
+.releve-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .75rem; }
