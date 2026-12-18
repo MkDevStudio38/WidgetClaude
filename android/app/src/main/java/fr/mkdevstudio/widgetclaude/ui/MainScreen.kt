@@ -58,10 +58,15 @@ import fr.mkdevstudio.widgetclaude.data.formatAgo
 import fr.mkdevstudio.widgetclaude.data.formatPercent
 import fr.mkdevstudio.widgetclaude.data.formatReset
 import fr.mkdevstudio.widgetclaude.data.levelOf
+import fr.mkdevstudio.widgetclaude.widget.WidgetFormat
 import kotlinx.coroutines.launch
 
 @Composable
-fun MainScreen(onPinWidget: () -> Boolean) {
+fun MainScreen(
+    onPinWidget: (WidgetFormat) -> Boolean,
+    placedWidgets: () -> List<Pair<Int, WidgetFormat>>,
+    onConfigure: (Int) -> Unit,
+) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
     val state by store.state.collectAsState(initial = null)
@@ -118,11 +123,15 @@ fun MainScreen(onPinWidget: () -> Boolean) {
                         },
                     )
                     if (current.hasToken) {
-                        OutlinedButton(onClick = {
-                            if (!onPinWidget()) {
-                                message = "Ajoute le widget depuis l'écran d'accueil : appui long, Widgets, puis Widget Claude."
-                            }
-                        }) { Text("Ajouter le widget à l'écran d'accueil") }
+                        WidgetsCard(
+                            placedWidgets = placedWidgets,
+                            onPin = { format ->
+                                if (!onPinWidget(format)) {
+                                    message = "Ajoute le widget depuis l'écran d'accueil : appui long, Widgets, puis Widget Claude."
+                                }
+                            },
+                            onConfigure = onConfigure,
+                        )
                     }
                 }
             }
@@ -233,6 +242,51 @@ private fun SettingsCard(state: SettingsStore.State, onSave: (String, String?) -
                     showToken = false
                 }
             }) { Text("Enregistrer et tester") }
+        }
+    }
+}
+
+/** Ajout des quatre tailles de widget et réglages des widgets déjà posés. */
+@Composable
+private fun WidgetsCard(
+    placedWidgets: () -> List<Pair<Int, WidgetFormat>>,
+    onPin: (WidgetFormat) -> Unit,
+    onConfigure: (Int) -> Unit,
+) {
+    // Relu à chaque retour sur l'écran : un widget a pu être ajouté ou retiré entre-temps.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var placed by remember { mutableStateOf(placedWidgets()) }
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) placed = placedWidgets()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Widgets", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Quatre tailles, chacune avec son style (texte, barres, jauge simple ou double), son profil et son fond.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                WidgetFormat.entries.forEach { format ->
+                    OutlinedButton(onClick = { onPin(format) }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+                        Text(format.label)
+                    }
+                }
+            }
+            if (placed.isNotEmpty()) {
+                Text("Sur l'écran d'accueil", style = MaterialTheme.typography.labelLarge)
+                placed.forEachIndexed { index, (id, format) ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Widget ${format.label} n° ${index + 1}", modifier = Modifier.weight(1f))
+                        androidx.compose.material3.TextButton(onClick = { onConfigure(id) }) { Text("Régler") }
+                    }
+                }
+            }
         }
     }
 }

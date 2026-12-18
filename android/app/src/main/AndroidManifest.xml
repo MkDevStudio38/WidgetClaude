@@ -24,7 +24,7 @@
         <receiver
             android:name=".widget.UsageWidgetReceiver"
             android:exported="false"
-            android:label="@string/widget_name">
+            android:label="@string/widget_name_2x2">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -32,5 +32,51 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/usage_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".widget.UsageWidget2x1Receiver"
+            android:exported="false"
+            android:label="@string/widget_name_2x1">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/usage_widget_2x1_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.UsageWidget1x2Receiver"
+            android:exported="false"
+            android:label="@string/widget_name_1x2">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/usage_widget_1x2_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.UsageWidget1x1Receiver"
+            android:exported="false"
+            android:label="@string/widget_name_1x1">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/usage_widget_1x1_info" />
+        </receiver>
+
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.WidgetClaude">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>
