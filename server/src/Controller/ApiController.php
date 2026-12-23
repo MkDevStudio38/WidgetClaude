@@ -8,10 +8,11 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Repository\ApiTokenRepository;
 use App\Repository\UsageRepository;
+use App\Service\Provider;
 use App\Service\UsageReport;
 
 /**
- * API JSON appelée par le script de status line (envoi) et par l'application Android (lecture).
+ * API JSON appelée par les scripts (envoi) et par l'application Android (lecture).
  * Authentification : en-tête « Authorization: Bearer wc_… » (ou « X-Api-Key: wc_… »).
  */
 final class ApiController
@@ -46,22 +47,26 @@ final class ApiController
             return self::error(422, $e->getMessage());
         }
 
-        if (!$this->usage->hasProfile($userId, $report->profile)
+        if (!$this->usage->hasProfile($userId, $report->provider, $report->profile)
             && $this->usage->countProfiles($userId) >= UsageRepository::MAX_PROFILES_PER_USER) {
             return self::error(422, 'Nombre maximal de profils atteint (' . UsageRepository::MAX_PROFILES_PER_USER . '). Supprime un profil dans ton espace.');
         }
         $this->usage->save($userId, $report);
 
-        return Response::json(['ok' => true, 'profile' => $report->profile]);
+        return Response::json(['ok' => true, 'provider' => $report->provider->value, 'profile' => $report->profile]);
     }
 
+    /**
+     * Les premières versions de l'application ne distinguent pas les IA : sans « ?providers=all », Claude seul.
+     */
     public function read(Request $request): Response
     {
         $userId = $this->authenticate($request);
         if ($userId === null) {
             return self::error(401, 'Jeton manquant ou invalide.');
         }
-        $profiles = array_map([UsageRepository::class, 'toApi'], $this->usage->forUser($userId));
+        $only = $request->query('providers') === 'all' ? null : Provider::Claude;
+        $profiles = array_map([UsageRepository::class, 'toApi'], $this->usage->forUser($userId, $only));
 
         return new Response(
             (string) json_encode(['server_time' => time(), 'profiles' => $profiles], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),

@@ -68,11 +68,18 @@ Dans l'espace du site : créer un jeton « PC », puis suivre la section *Mise e
 
 Plusieurs abonnements : un profil par compte Claude (« Perso », « Pro »…), choisi à la configuration du script sur chaque ordinateur.
 
+### ChatGPT
+Dans l'espace du site, suivre la section **Suivre ChatGPT** : installer Codex, `codex login` avec le compte ChatGPT, puis le script `widget-claude-chatgpt` (`.ps1` ou `.sh`).
+- La configuration fait un premier relevé et affiche les chiffres envoyés. `-Planifier` (Windows) ou `--planifier` (Linux, macOS) le répète toutes les 15 minutes, `-Deplanifier` ou `--deplanifier` l'arrête.
+- Aucun message n'est envoyé à ChatGPT et le script ne lit pas la connexion ChatGPT : c'est Codex qui répond.
+- Certains forfaits n'ont pas de fenêtre de 5 heures : seule la semaine s'affiche alors.
+- Rien à ajouter sur GitHub : ni secret, ni variable. La base est mise à jour par la migration `003_plusieurs_ia` au déploiement.
+
 ## 4. Téléphone
 1. Télécharger l'APK : sur le téléphone, se connecter au site puis bouton **Télécharger l'application** (section « 2. Sur le téléphone »). Chaque déploiement y dépose la dernière version compilée. Autre possibilité : onglet Actions → dernier run de **Application Android** → artefact `widget-claude-apk`.
 2. L'installer (autoriser l'installation depuis cette source).
 3. Dans l'application : adresse du site et jeton « Téléphone », puis l'une des quatre tailles de widget (1×1, 2×1, 1×2, 2×2).
-4. À l'ajout, un écran de réglages s'ouvre : style (texte, barres, jauge simple, jauge double ; selon la taille), seuil affiché, disposition des anneaux de la jauge double (automatique, côte à côte ou imbriqués), profil et fond (sombre, clair, transparent ou couleurs du fond d'écran). Pour les changer ensuite : appui long sur le widget (Android 12 et plus) ou bouton *Régler* dans l'application. Un « ⚠ » signale des chiffres vieux de plus d'une heure.
+4. À l'ajout, un écran de réglages s'ouvre : style (texte, barres, jauge simple, jauge double ; selon la taille), seuil affiché, disposition des anneaux de la jauge double (automatique, côte à côte ou imbriqués), IA (dès qu'il y en a plusieurs), profil et fond (sombre, clair, transparent ou couleurs du fond d'écran). Pour les changer ensuite : appui long sur le widget (Android 12 et plus) ou bouton *Régler* dans l'application. Un « ⚠ » signale des chiffres vieux de plus d'une heure.
 
 Le widget se met à jour toutes les 15 minutes (minimum Android) et avec son bouton d'actualisation.
 

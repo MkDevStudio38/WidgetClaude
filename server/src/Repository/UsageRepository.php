@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Core\Database;
+use App\Service\Provider;
 use App\Service\UsageReport;
 
 /**
- * Dernier état connu de chaque abonnement Claude d'un compte (une ligne par profil, écrasée à chaque envoi).
+ * Dernier état connu de chaque abonnement d'un compte (une ligne par IA et par profil, écrasée à chaque envoi).
  */
 final class UsageRepository
 {
@@ -22,9 +23,9 @@ final class UsageRepository
     {
         $this->db->run(
             'INSERT INTO usage_snapshots
-                (user_id, profile, five_hour_pct, five_hour_resets_at, seven_day_pct, seven_day_resets_at,
+                (user_id, provider, profile, five_hour_pct, five_hour_resets_at, seven_day_pct, seven_day_resets_at,
                  session_cost_usd, context_tokens, model, client_version, received_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
              ON DUPLICATE KEY UPDATE
                 five_hour_pct = VALUES(five_hour_pct), five_hour_resets_at = VALUES(five_hour_resets_at),
                 seven_day_pct = VALUES(seven_day_pct), seven_day_resets_at = VALUES(seven_day_resets_at),
@@ -32,6 +33,7 @@ final class UsageRepository
                 model = VALUES(model), client_version = VALUES(client_version), received_at = VALUES(received_at)',
             [
                 $userId,
+                $report->provider->value,
                 $report->profile,
                 $report->fiveHourPct,
                 self::datetime($report->fiveHourResetsAt),
@@ -45,9 +47,9 @@ final class UsageRepository
         );
     }
 
-    public function hasProfile(int $userId, string $profile): bool
+    public function hasProfile(int $userId, Provider $provider, string $profile): bool
     {
-        return $this->db->fetchOne('SELECT 1 AS ok FROM usage_snapshots WHERE user_id = ? AND profile = ?', [$userId, $profile]) !== null;
+        return $this->db->fetchOne('SELECT 1 AS ok FROM usage_snapshots WHERE user_id = ? AND provider = ? AND profile = ?', [$userId, $provider->value, $profile]) !== null;
     }
 
     public function countProfiles(int $userId): int
@@ -55,15 +57,23 @@ final class UsageRepository
         return (int) ($this->db->fetchOne('SELECT COUNT(*) AS n FROM usage_snapshots WHERE user_id = ?', [$userId])['n'] ?? 0);
     }
 
-    /** @return list<array<string, mixed>> */
-    public function forUser(int $userId): array
+    /**
+     * Claude d'abord, puis les autres IA.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function forUser(int $userId, ?Provider $only = null): array
     {
-        return $this->db->fetchAll('SELECT * FROM usage_snapshots WHERE user_id = ? ORDER BY profile', [$userId]);
+        return $this->db->fetchAll(
+            "SELECT * FROM usage_snapshots WHERE user_id = ? AND (? = '' OR provider = ?)
+             ORDER BY provider <> 'claude', provider, profile",
+            [$userId, $only?->value ?? '', $only?->value ?? ''],
+        );
     }
 
-    public function delete(int $userId, string $profile): void
+    public function delete(int $userId, string $provider, string $profile): void
     {
-        $this->db->run('DELETE FROM usage_snapshots WHERE user_id = ? AND profile = ?', [$userId, $profile]);
+        $this->db->run('DELETE FROM usage_snapshots WHERE user_id = ? AND provider = ? AND profile = ?', [$userId, $provider, $profile]);
     }
 
     /**
@@ -77,6 +87,8 @@ final class UsageRepository
         $num = static fn (mixed $v): ?float => $v === null ? null : (float) $v;
 
         return [
+            'provider' => (string) $row['provider'],
+            'provider_label' => Provider::tryFrom((string) $row['provider'])?->label() ?? (string) $row['provider'],
             'profile' => (string) $row['profile'],
             'five_hour' => ['used_percentage' => $num($row['five_hour_pct']), 'resets_at' => self::epoch($row['five_hour_resets_at'])],
             'seven_day' => ['used_percentage' => $num($row['seven_day_pct']), 'resets_at' => self::epoch($row['seven_day_resets_at'])],

@@ -82,7 +82,7 @@ final class EspaceController
     public function deleteProfile(Request $request, array $user): Response
     {
         $profile = (string) $request->input('profile', '');
-        $this->usage->delete((int) $user['id'], $profile);
+        $this->usage->delete((int) $user['id'], (string) $request->input('provider', ''), $profile);
         $this->session->flash('success', "Le profil « {$profile} » est supprimé. Il reviendra au prochain envoi du script s'il est encore installé.");
 
         return Response::redirect('/');

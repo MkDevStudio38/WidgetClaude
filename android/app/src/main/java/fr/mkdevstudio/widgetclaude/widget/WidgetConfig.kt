@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import fr.mkdevstudio.widgetclaude.data.ProfileUsage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -46,7 +47,7 @@ enum class WidgetBackground(val label: String) {
 
 /**
  * Réglages d'un widget posé sur l'écran d'accueil.
- * profile vide : premier profil (ou tous les profils qui tiennent en 2×2, styles Texte et Barres).
+ * provider vide : toutes les IA. profile vide : premier profil (ou tous les profils qui tiennent en 2×2, styles Texte et Barres).
  */
 data class WidgetConfig(
     val style: WidgetStyle,
@@ -54,7 +55,15 @@ data class WidgetConfig(
     val profile: String,
     val background: WidgetBackground,
     val layout: GaugeLayout = GaugeLayout.AUTO,
+    val provider: String = "",
 ) {
+    /** Profils que ce widget peut afficher. Une IA choisie n'est jamais remplacée par une autre. */
+    fun select(profiles: List<ProfileUsage>): List<ProfileUsage> {
+        val candidates = if (provider.isEmpty()) profiles else profiles.filter { it.provider == provider }
+        if (profile.isEmpty()) return candidates
+        return candidates.filter { it.profile == profile }.ifEmpty { candidates.take(1) }
+    }
+
     /** Jauge double : anneaux l'un dans l'autre ? */
     fun nested(format: WidgetFormat): Boolean = when (layout) {
         GaugeLayout.AUTO -> format == WidgetFormat.SMALL
@@ -99,6 +108,7 @@ class WidgetConfigStore(private val context: Context) {
                 profile = prefs[key(appWidgetId, "profile")] ?: default.profile,
                 background = read("background", WidgetBackground.entries.toTypedArray(), default.background),
                 layout = read("layout", GaugeLayout.entries.toTypedArray(), default.layout),
+                provider = prefs[key(appWidgetId, "provider")] ?: default.provider,
             ),
             format,
         )
@@ -111,13 +121,14 @@ class WidgetConfigStore(private val context: Context) {
             prefs[key(appWidgetId, "profile")] = config.profile
             prefs[key(appWidgetId, "background")] = config.background.name
             prefs[key(appWidgetId, "layout")] = config.layout.name
+            prefs[key(appWidgetId, "provider")] = config.provider
         }
     }
 
     suspend fun delete(appWidgetIds: IntArray) {
         context.widgetConfigStore.edit { prefs ->
             for (id in appWidgetIds) {
-                listOf("style", "window", "profile", "background", "layout").forEach { prefs.remove(key(id, it)) }
+                listOf("style", "window", "profile", "background", "layout", "provider").forEach { prefs.remove(key(id, it)) }
             }
         }
     }

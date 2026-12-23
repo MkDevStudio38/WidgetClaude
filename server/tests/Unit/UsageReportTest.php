@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Service\Provider;
 use App\Service\UsageReport;
 use PHPUnit\Framework\TestCase;
 
@@ -25,6 +26,7 @@ final class UsageReportTest extends TestCase
             'version' => '2.1.300',
         ], self::NOW);
 
+        self::assertSame(Provider::Claude, $report->provider);
         self::assertSame('Perso', $report->profile);
         self::assertSame(23.5, $report->fiveHourPct);
         self::assertSame(self::NOW + 3600, $report->fiveHourResetsAt);
@@ -45,6 +47,13 @@ final class UsageReportTest extends TestCase
         self::assertNull($report->sevenDayResetsAt);
     }
 
+    public function testReadsTheProvider(): void
+    {
+        $report = UsageReport::fromArray(['provider' => 'chatgpt', 'rate_limits' => ['seven_day' => ['used_percentage' => 10]]], self::NOW);
+
+        self::assertSame(Provider::ChatGpt, $report->provider);
+    }
+
     public function testPercentageIsClamped(): void
     {
         $report = UsageReport::fromArray(['rate_limits' => ['five_hour' => ['used_percentage' => -5]]], self::NOW);
@@ -55,6 +64,7 @@ final class UsageReportTest extends TestCase
     public static function invalidPayloads(): iterable
     {
         yield 'sans seuils' => [['profile' => 'Perso']];
+        yield 'IA inconnue' => [['provider' => 'inconnue', 'rate_limits' => ['five_hour' => ['used_percentage' => 1]]]];
         yield 'pourcentage texte' => [['rate_limits' => ['five_hour' => ['used_percentage' => '23']]]];
         yield 'remise à zéro trop lointaine' => [['rate_limits' => ['five_hour' => ['used_percentage' => 1, 'resets_at' => self::NOW + 30 * 86400]]]];
         yield 'remise à zéro en millisecondes' => [['rate_limits' => ['seven_day' => ['used_percentage' => 1, 'resets_at' => self::NOW * 1000]]]];

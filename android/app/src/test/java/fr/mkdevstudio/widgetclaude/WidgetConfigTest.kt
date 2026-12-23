@@ -1,11 +1,14 @@
 package fr.mkdevstudio.widgetclaude
 
+import fr.mkdevstudio.widgetclaude.data.LimitWindow
+import fr.mkdevstudio.widgetclaude.data.ProfileUsage
 import fr.mkdevstudio.widgetclaude.widget.GaugeLayout
 import fr.mkdevstudio.widgetclaude.widget.WidgetBackground
 import fr.mkdevstudio.widgetclaude.widget.WidgetConfig
 import fr.mkdevstudio.widgetclaude.widget.WidgetFormat
 import fr.mkdevstudio.widgetclaude.widget.WidgetStyle
 import fr.mkdevstudio.widgetclaude.widget.WidgetWindow
+import fr.mkdevstudio.widgetclaude.widget.widgetTitle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,6 +36,34 @@ class WidgetConfigTest {
         val fixed = WidgetConfig.sanitize(config, WidgetFormat.SMALL)
         assertEquals(WidgetFormat.SMALL.defaultStyle, fixed.style)
         assertEquals(WidgetBackground.LIGHT, fixed.background)
+    }
+
+    private fun profile(name: String, provider: String, label: String) =
+        ProfileUsage(name, LimitWindow(10.0, null), LimitWindow(20.0, null), null, null, null, null, provider, label)
+
+    @Test
+    fun widgetShowsTheChosenProvider() {
+        val claude = profile("Perso", "claude", "Claude")
+        val claudePro = profile("Pro", "claude", "Claude")
+        val chatGpt = profile("Perso", "chatgpt", "ChatGPT")
+        val all = listOf(claude, claudePro, chatGpt)
+        val auto = WidgetConfig(WidgetStyle.TEXT, WidgetWindow.BOTH, "", WidgetBackground.DARK)
+
+        assertEquals(all, auto.select(all))
+        assertEquals(listOf(chatGpt), auto.copy(provider = "chatgpt").select(all))
+        assertEquals(listOf(claudePro), auto.copy(provider = "claude", profile = "Pro").select(all))
+        // Widget posé avant le choix de l'IA : il garde le profil Claude du même nom en premier.
+        assertEquals(claude, auto.copy(profile = "Perso").select(all).first())
+        // Une IA sans données n'est pas remplacée par une autre.
+        assertEquals(emptyList<ProfileUsage>(), auto.copy(provider = "chatgpt").select(listOf(claude)))
+    }
+
+    @Test
+    fun titleNamesTheProvider() {
+        val claude = profile("Perso", "claude", "Claude")
+        val chatGpt = profile("Perso", "chatgpt", "ChatGPT")
+        assertEquals("ChatGPT", widgetTitle(listOf(chatGpt)))
+        assertEquals("Mes IA", widgetTitle(listOf(claude, chatGpt)))
     }
 
     @Test

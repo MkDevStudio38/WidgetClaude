@@ -31,14 +31,23 @@ data class AlertSettings(
 data class SentAlert(val threshold: Int, val resetsAt: Long?)
 
 /** Notification à afficher. */
-data class UsageAlert(val profile: String, val window: AlertWindow, val percentage: Double, val resetsAt: Long?)
+data class UsageAlert(
+    val profile: String,
+    val window: AlertWindow,
+    val percentage: Double,
+    val resetsAt: Long?,
+    val provider: String = DEFAULT_PROVIDER,
+    val providerLabel: String = DEFAULT_PROVIDER_LABEL,
+)
 
 data class AlertDecision(val alerts: List<UsageAlert>, val sent: Map<String, SentAlert>)
 
 /** La date de remise à zéro peut varier un peu d'un relevé à l'autre pour une même fenêtre. */
 private const val SAME_WINDOW_SECONDS = 3600L
 
-fun alertKey(profile: String, window: AlertWindow) = "${window.name}:$profile"
+/** Clé d'une fenêtre. Celle de Claude reste sans nom d'IA. */
+fun alertKey(provider: String, profile: String, window: AlertWindow) =
+    if (provider == DEFAULT_PROVIDER) "${window.name}:$profile" else "${window.name}:$provider:$profile"
 
 /**
  * Décide des alertes à envoyer : une par seuil et par fenêtre. Si deux seuils sont franchis d'un coup,
@@ -60,14 +69,14 @@ fun decideAlerts(snapshot: UsageSnapshot, settings: AlertSettings, sent: Map<Str
             // Fenêtre déjà remise à zéro : le pourcentage est celui d'avant.
             if (limit.resetsAt != null && limit.resetsAt <= now) continue
 
-            val key = alertKey(profile.profile, window)
+            val key = alertKey(profile.provider, profile.profile, window)
             val thresholds = settings.thresholds(window)
             val previous = updated[key]?.takeIf { sameWindow(it, limit, percentage, thresholds) }
             if (previous == null) updated.remove(key)
 
             val crossed = listOf(thresholds.first, thresholds.second).filter { percentage >= it }.maxOrNull() ?: continue
             if (previous != null && crossed <= previous.threshold) continue
-            alerts += UsageAlert(profile.profile, window, percentage, limit.resetsAt)
+            alerts += UsageAlert(profile.profile, window, percentage, limit.resetsAt, profile.provider, profile.providerLabel)
             updated[key] = SentAlert(crossed, limit.resetsAt)
         }
     }

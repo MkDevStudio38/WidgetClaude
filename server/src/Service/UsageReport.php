@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Service;
 
 /**
- * Données envoyées par le script de status line de Claude Code, vérifiées.
+ * Données envoyées par les scripts (status line de Claude Code, relevé ChatGPT), vérifiées.
  *
  * Forme attendue (sous-ensemble du JSON que Claude Code passe à la status line) :
  * {
+ *   "provider": "claude",   (facultatif, « claude » par défaut : voir Provider)
  *   "profile": "Perso",
  *   "rate_limits": {"five_hour": {"used_percentage": 23.5, "resets_at": 1738425600},
  *                   "seven_day": {"used_percentage": 41.2, "resets_at": 1738857600}},
@@ -23,6 +24,7 @@ final class UsageReport
     public const DEFAULT_PROFILE = 'Principal';
 
     private function __construct(
+        public readonly Provider $provider,
         public readonly string $profile,
         public readonly ?float $fiveHourPct,
         public readonly ?int $fiveHourResetsAt,
@@ -42,6 +44,12 @@ final class UsageReport
      */
     public static function fromArray(array $data, int $now): self
     {
+        $provider = $data['provider'] ?? Provider::Claude->value;
+        $provider = is_string($provider) ? Provider::tryFrom($provider) : null;
+        if ($provider === null) {
+            throw new \InvalidArgumentException('provider inconnu. Valeurs possibles : ' . implode(', ', array_column(Provider::cases(), 'value')) . '.');
+        }
+
         $profile = $data['profile'] ?? self::DEFAULT_PROFILE;
         if (!is_string($profile)) {
             throw new \InvalidArgumentException('profile doit être un texte.');
@@ -77,7 +85,7 @@ final class UsageReport
         $version = $data['version'] ?? null;
         $version = is_string($version) && preg_match('/^[0-9A-Za-z.+-]{1,30}$/', $version) ? $version : null;
 
-        return new self($profile, $fivePct, $fiveReset, $sevenPct, $sevenReset, $cost, $tokens, $model, $version);
+        return new self($provider, $profile, $fivePct, $fiveReset, $sevenPct, $sevenReset, $cost, $tokens, $model, $version);
     }
 
     /**

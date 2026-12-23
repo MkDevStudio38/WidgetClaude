@@ -82,6 +82,16 @@ class AlertsTest {
     }
 
     @Test
+    fun sameProfileNameOnTwoProvidersGivesTwoAlerts() {
+        val claude = snapshot(75.0).profiles.single()
+        val chatGpt = claude.copy(provider = "chatgpt", providerLabel = "ChatGPT")
+        val decision = decide(UsageSnapshot(now, listOf(claude, chatGpt)))
+        assertEquals(setOf("FIVE_HOUR:Perso", "FIVE_HOUR:chatgpt:Perso"), decision.sent.keys)
+        assertEquals(listOf("Claude", "ChatGPT"), decision.alerts.map { it.providerLabel })
+        assertEquals("ChatGPT : 75 % des 5 heures", alertTitle(decision.alerts[1], withProfile = false))
+    }
+
+    @Test
     fun usesTheThresholdsOfEachWindow() {
         val custom = settings.copy(fiveHour = AlertThresholds(50, 50), sevenDay = AlertThresholds(80, 95))
         val decision = decide(snapshot(50.0, sevenDay = 79.0), with = custom)
