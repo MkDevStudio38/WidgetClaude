@@ -76,6 +76,13 @@ Plusieurs abonnements : un profil par compte Claude (« Perso », « Pro »…),
 
 Le widget se met à jour toutes les 15 minutes (minimum Android) et avec son bouton d'actualisation.
 
+### Alertes de seuil
+Dans l'application, carte **Alertes** : activer l'interrupteur, puis autoriser les notifications quand Android le demande. Deux seuils se règlent pour la fenêtre de 5 heures et deux pour la semaine (70 % et 90 % au départ, de 10 à 95 %). Mettre les deux curseurs au même endroit donne une seule alerte.
+
+- Chaque seuil n'envoie qu'une notification par fenêtre. Si les deux sont franchis d'un coup, seul le plus haut est signalé. La notification disparaît à la remise à zéro.
+- L'alerte dépend du dernier chiffre connu : jusqu'à 45 minutes de retard avec le relevé programmé (30 minutes, plus 15 minutes côté téléphone), parfois davantage si Android met l'application en veille.
+- Pour essayer : descendre le premier seuil sous la consommation actuelle, puis toucher **Actualiser**.
+
 ## 5. Relevé programmé (facultatif)
 Sans session Claude Code ouverte, les chiffres ne bougent pas, même si tu utilises Claude sur le web, sur mobile ou dans l'application de bureau. Le relevé programmé comble ce vide : toutes les 30 minutes, la tâche cron Hostinger (section 2, étape 8) lance un workflow GitHub qui fait un appel minuscule à Claude Code (environ 600 tokens Haiku), lit les seuils de l'abonnement et les envoie au site.
 
