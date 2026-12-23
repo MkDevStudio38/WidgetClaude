@@ -36,5 +36,5 @@ jobs:
       - run: vendor/bin/phpunit
         env:
           TEST_DB_HOST: 127.0.0.1
-      - name: Syntaxe des scripts de status line
-        run: bash -n public/scripts/widget-claude-statusline.sh
+      - name: Syntaxe des scripts
+        run: for f in public/scripts/*.sh; do bash -n "$f"; done

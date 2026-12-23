@@ -123,15 +123,20 @@ private fun fraction(pct: Double?) = ((pct ?: 0.0) / 100.0).toFloat().coerceIn(0
 
 private data class Entry(val label: String, val window: LimitWindow)
 
-private fun entries(profile: ProfileUsage, window: WidgetWindow): List<Entry> = when (window) {
-    WidgetWindow.BOTH -> listOf(Entry("5 h", profile.fiveHour), Entry("7 j", profile.sevenDay))
-    WidgetWindow.FIVE_HOUR -> listOf(Entry("5 h", profile.fiveHour))
-    WidgetWindow.SEVEN_DAY -> listOf(Entry("7 j", profile.sevenDay))
+/** Seuils à afficher. Certains forfaits n'ont qu'une fenêtre : elle remplace alors celle qui manque. */
+private fun entries(profile: ProfileUsage, window: WidgetWindow): List<Entry> {
+    val all = listOf(Entry("5 h", profile.fiveHour), Entry("7 j", profile.sevenDay))
+    val known = all.filter { it.window.usedPercentage != null }.ifEmpty { all }
+    return when (window) {
+        WidgetWindow.BOTH -> known
+        WidgetWindow.FIVE_HOUR -> listOf(known.first())
+        WidgetWindow.SEVEN_DAY -> listOf(known.last())
+    }
 }
 
 /**
- * Widget d'écran d'accueil : seuils 5 h et 7 jours d'un abonnement (ou de plusieurs en 2×2).
- * Une classe pour les quatre tailles ; le style, le seuil, le profil et le fond se règlent pour chaque widget.
+ * Widget d'écran d'accueil : seuils 5 h et 7 jours d'un abonnement, toutes IA confondues (ou de plusieurs en 2×2).
+ * Une classe pour les quatre tailles ; le style, le seuil, l'IA, le profil et le fond se règlent pour chaque widget.
  */
 class UsageWidget(private val format: WidgetFormat) : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
@@ -176,7 +181,8 @@ private fun WidgetContent(format: WidgetFormat, config: WidgetConfig, state: Set
     val size = LocalSize.current
     val colors = colorsFor(config.background, context)
     val all = state.snapshot?.profiles.orEmpty()
-    val chosen = if (config.profile.isEmpty()) all else all.filter { it.profile == config.profile }.ifEmpty { all.take(1) }
+    val chosen = config.select(all)
+    val severalProviders = all.distinctBy { it.provider }.size > 1
     val multi = format == WidgetFormat.LARGE && config.profile.isEmpty() &&
         (config.style == WidgetStyle.TEXT || config.style == WidgetStyle.BARS)
     val shown = if (multi) chosen.take(if (size.height >= 200.dp) 3 else 2) else chosen.take(1)
@@ -185,11 +191,14 @@ private fun WidgetContent(format: WidgetFormat, config: WidgetConfig, state: Set
     val showHeader = size.height >= 96.dp && size.width >= 100.dp
     val pad = if (min(size.width.value, size.height.value) < 80f) 6.dp else 10.dp
     val headerHeight = if (showHeader) 32.dp else 0.dp
+    // Sans en-tête, le nom de l'IA s'affiche en petit dès qu'il y en a plusieurs : les widgets se ressemblent.
+    val showCaption = !showHeader && severalProviders && shown.isNotEmpty() && size.height >= 60.dp
+    val captionHeight = if (showCaption) 14.dp else 0.dp
     val footerHeight = if (!showHeader && stale) 14.dp else 0.dp
     // Place réellement disponible pour le contenu : sans les marges, l'en-tête et l'alerte.
     val body = DpSize(
         (size.width - pad * 2).coerceAtLeast(20.dp),
-        (size.height - pad * 2 - headerHeight - footerHeight).coerceAtLeast(20.dp),
+        (size.height - pad * 2 - headerHeight - captionHeight - footerHeight).coerceAtLeast(20.dp),
     )
 
     var root = GlanceModifier.fillMaxSize().cornerRadius(18.dp).padding(pad).clickable(actionStartActivity<MainActivity>())
@@ -198,7 +207,7 @@ private fun WidgetContent(format: WidgetFormat, config: WidgetConfig, state: Set
     Column(modifier = root) {
         if (showHeader) {
             Row(modifier = GlanceModifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Claude", style = TextStyle(color = colors.text, fontWeight = FontWeight.Medium, fontSize = 13.sp))
+                Text(widgetTitle(shown), style = TextStyle(color = colors.text, fontWeight = FontWeight.Medium, fontSize = 13.sp))
                 Spacer(GlanceModifier.width(6.dp))
                 Text(
                     text = if (latest == null) "" else (if (stale) "⚠ " else "") + formatAgo(latest),
@@ -215,6 +224,15 @@ private fun WidgetContent(format: WidgetFormat, config: WidgetConfig, state: Set
             Spacer(GlanceModifier.height(4.dp))
         }
 
+        if (showCaption) {
+            Text(
+                widgetTitle(shown),
+                style = TextStyle(color = colors.muted, fontSize = 10.sp, textAlign = TextAlign.Center),
+                modifier = GlanceModifier.fillMaxWidth().height(captionHeight),
+                maxLines = 1,
+            )
+        }
+
         val small = !showHeader
         when {
             !state.hasToken -> Message(if (small) "Configurer" else "Touche pour configurer l'adresse du site et ton jeton.", colors)
@@ -223,8 +241,8 @@ private fun WidgetContent(format: WidgetFormat, config: WidgetConfig, state: Set
             else -> {
                 Box(modifier = GlanceModifier.defaultWeight().fillMaxWidth()) {
                     when (config.style) {
-                        WidgetStyle.TEXT -> TextStyleBody(shown, config.effectiveWindow, multi, colors, body)
-                        WidgetStyle.BARS -> BarsBody(shown, multi, colors, body)
+                        WidgetStyle.TEXT -> TextStyleBody(shown, config.effectiveWindow, multi, severalProviders, colors, body)
+                        WidgetStyle.BARS -> BarsBody(shown, multi, severalProviders, colors, body)
                         WidgetStyle.GAUGE -> GaugeBody(shown.first(), config.effectiveWindow, colors, body)
                         WidgetStyle.DOUBLE_GAUGE -> DoubleGaugeBody(shown.first(), config.nested(format), colors, body)
                     }
@@ -242,14 +260,18 @@ private fun WidgetContent(format: WidgetFormat, config: WidgetConfig, state: Set
     }
 }
 
+/** Nom de l'IA affichée, ou « Mes IA » si le widget en montre plusieurs. */
+internal fun widgetTitle(shown: List<ProfileUsage>): String =
+    shown.map { it.providerLabel }.distinct().let { if (it.size > 1) "Mes IA" else it.firstOrNull() ?: "Widget Claude" }
+
 @Composable
 private fun Message(text: String, colors: WidgetColors) {
     Text(text = text, style = TextStyle(color = colors.muted, fontSize = 12.sp))
 }
 
 @Composable
-private fun ProfileName(profile: ProfileUsage, colors: WidgetColors) {
-    Text(profile.profile, style = TextStyle(color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+private fun ProfileName(profile: ProfileUsage, withProvider: Boolean, colors: WidgetColors) {
+    Text(if (withProvider) "${profile.providerLabel} · ${profile.profile}" else profile.profile, style = TextStyle(color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
 }
 
 /** Taille de police adaptée à la place disponible. */
@@ -257,12 +279,12 @@ private fun fontFor(space: Dp, ratio: Float, minSp: Float, maxSp: Float): TextUn
 
 /** Style Texte : pourcentages seuls, avec l'heure de remise à zéro quand la place le permet. */
 @Composable
-private fun TextStyleBody(profiles: List<ProfileUsage>, window: WidgetWindow, multi: Boolean, colors: WidgetColors, size: DpSize) {
+private fun TextStyleBody(profiles: List<ProfileUsage>, window: WidgetWindow, multi: Boolean, withProvider: Boolean, colors: WidgetColors, size: DpSize) {
     if (multi) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
             profiles.forEachIndexed { i, profile ->
                 if (i > 0) Spacer(GlanceModifier.height(6.dp))
-                if (profiles.size > 1) ProfileName(profile, colors)
+                if (profiles.size > 1) ProfileName(profile, withProvider, colors)
                 Row(modifier = GlanceModifier.fillMaxWidth()) {
                     entries(profile, window).forEach { e -> TextEntry(e, colors, 22.sp, showReset = true, GlanceModifier.defaultWeight()) }
                 }
@@ -304,12 +326,12 @@ private fun TextEntry(e: Entry, colors: WidgetColors, fontSize: TextUnit, showRe
 
 /** Style Barres : une barre horizontale par seuil, avec pourcentage et remise à zéro. */
 @Composable
-private fun BarsBody(profiles: List<ProfileUsage>, multi: Boolean, colors: WidgetColors, size: DpSize) {
+private fun BarsBody(profiles: List<ProfileUsage>, multi: Boolean, withProvider: Boolean, colors: WidgetColors, size: DpSize) {
     val showReset = size.height >= 90.dp || multi
     Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         profiles.forEachIndexed { i, profile ->
             if (i > 0) Spacer(GlanceModifier.height(8.dp))
-            if (multi && profiles.size > 1) ProfileName(profile, colors)
+            if (multi && profiles.size > 1) ProfileName(profile, withProvider, colors)
             entries(profile, WidgetWindow.BOTH).forEachIndexed { j, e ->
                 if (j > 0) Spacer(GlanceModifier.height(if (showReset) 6.dp else 4.dp))
                 Bar(e, colors, showReset)
@@ -407,6 +429,10 @@ private fun GaugeBody(profile: ProfileUsage, window: WidgetWindow, colors: Widge
  */
 @Composable
 private fun DoubleGaugeBody(profile: ProfileUsage, nested: Boolean, colors: WidgetColors, size: DpSize) {
+    if (entries(profile, WidgetWindow.BOTH).size == 1) {
+        GaugeBody(profile, WidgetWindow.BOTH, colors, size)
+        return
+    }
     val context = LocalContext.current
     val five = profile.fiveHour.usedPercentage
     val seven = profile.sevenDay.usedPercentage

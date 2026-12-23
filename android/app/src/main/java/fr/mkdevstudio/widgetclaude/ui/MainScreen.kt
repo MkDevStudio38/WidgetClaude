@@ -109,7 +109,7 @@ fun MainScreen(
                     current.snapshot?.profiles?.forEach { ProfileCard(it) }
                     if (current.hasToken && current.snapshot?.profiles.isNullOrEmpty() && message == null) {
                         Text(
-                            current.lastError ?: "Aucune donnée pour l'instant. Installe le script de status line sur ton ordinateur (voir ton espace sur le site), puis envoie un message à Claude Code.",
+                            current.lastError ?: "Aucune donnée pour l'instant. Installe le script d'une de tes IA sur ton ordinateur : la marche à suivre est dans ton espace sur le site.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -145,11 +145,12 @@ private fun ProfileCard(profile: ProfileUsage) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(profile.profile, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("${profile.providerLabel} · ${profile.profile}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Text("Mis à jour ${formatAgo(profile.receivedAt)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            WindowGauge("Fenêtre de 5 heures", profile.fiveHour)
-            WindowGauge("Semaine (7 jours)", profile.sevenDay)
+            // Certains forfaits n'ont qu'une des deux fenêtres.
+            if (profile.fiveHour.usedPercentage != null) WindowGauge("Fenêtre de 5 heures", profile.fiveHour)
+            if (profile.sevenDay.usedPercentage != null) WindowGauge("Semaine (7 jours)", profile.sevenDay)
             if (profile.contextTokens != null) {
                 Text(
                     "Dernière session Claude Code${profile.model?.let { " ($it)" } ?: ""} : ${"%,d".format(profile.contextTokens).replace(',', ' ')} tokens en contexte",

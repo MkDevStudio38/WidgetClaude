@@ -38,6 +38,20 @@ class UsageSnapshotTest {
     }
 
     @Test
+    fun parsesTheProvider() {
+        val snapshot = UsageSnapshot.parse(
+            """{"server_time":1,"profiles":[
+              {"profile":"Principal"},
+              {"provider":"chatgpt","provider_label":"ChatGPT","profile":"Principal","seven_day":{"used_percentage":60,"resets_at":null}}
+            ]}""",
+        )
+
+        assertEquals("claude" to "Claude", snapshot.profiles[0].let { it.provider to it.providerLabel })
+        assertEquals("chatgpt" to "ChatGPT", snapshot.profiles[1].let { it.provider to it.providerLabel })
+        assertNull(snapshot.profiles[1].fiveHour.usedPercentage)
+    }
+
+    @Test
     fun levels() {
         assertEquals(Level.NONE, levelOf(null))
         assertEquals(Level.LOW, levelOf(69.9))

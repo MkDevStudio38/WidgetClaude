@@ -3,10 +3,11 @@
 Authentification : en-tête `Authorization: Bearer wc_…` (ou `X-Api-Key: wc_…`). Les jetons se créent dans l'espace de chaque compte ; seule leur empreinte SHA-256 est stockée.
 
 ## POST /api/v1/usage
-Envoyé par le script de status line. Corps JSON (sous-ensemble du JSON que Claude Code passe à la status line) :
+Envoyé par les scripts (status line de Claude Code, relevés Claude et ChatGPT). Corps JSON (sous-ensemble du JSON que Claude Code passe à la status line) :
 
 ```json
 {
+  "provider": "claude",
   "profile": "Perso",
   "rate_limits": {
     "five_hour": { "used_percentage": 23.5, "resets_at": 1738425600 },
@@ -19,18 +20,22 @@ Envoyé par le script de status line. Corps JSON (sous-ensemble du JSON que Clau
 }
 ```
 
-Au moins une des deux fenêtres est requise. `resets_at` est en secondes Unix. 10 profils au maximum par compte. Une ligne par profil, écrasée à chaque envoi : pas d'historique.
+`provider` : `claude` (par défaut) ou `chatgpt`. La liste est dans `server/src/Service/Provider.php`.
 
-Réponses : `200 {"ok":true,"profile":"Perso"}`, `401` jeton invalide, `413` corps trop gros, `422` données invalides (message dans `error`).
+Au moins une des deux fenêtres est requise. `resets_at` est en secondes Unix. 10 profils au maximum par compte. Une ligne par IA et par profil, écrasée à chaque envoi : pas d'historique.
 
-## GET /api/v1/usage
-Lu par l'application Android.
+Réponses : `200 {"ok":true,"provider":"claude","profile":"Perso"}`, `401` jeton invalide, `413` corps trop gros, `422` données invalides (message dans `error`).
+
+## GET /api/v1/usage?providers=all
+Lu par l'application Android. Sans `providers=all`, seuls les profils Claude sont renvoyés : les premières versions de l'application ne distinguent pas les IA.
 
 ```json
 {
   "server_time": 1797515518,
   "profiles": [
     {
+      "provider": "claude",
+      "provider_label": "Claude",
       "profile": "Perso",
       "five_hour": { "used_percentage": 73.5, "resets_at": 1797519116 },
       "seven_day": { "used_percentage": 41.2, "resets_at": 1797915516 },

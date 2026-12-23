@@ -43,25 +43,26 @@ $fieldError = static fn (string $field): string => isset($errors[$field])
 <?php if ($profiles === []): ?>
     <section class="card">
         <h2>Aucune donnée pour l'instant</h2>
-        <p>Les chiffres arrivent dès que le script de status line est installé et que Claude Code a répondu une fois. Suis la <a href="#mise-en-place">mise en place</a>.</p>
+        <p>Les chiffres arrivent dès que le script d'une de tes IA est installé (Claude ou ChatGPT) et a fait son premier envoi. Suis la <a href="#mise-en-place">mise en place</a>.</p>
     </section>
 <?php else: ?>
     <div class="profiles">
         <?php foreach ($profiles as $p): ?>
             <section class="card profile-card">
                 <div class="profile-head">
-                    <h2><?= $e($p['profile']) ?></h2>
+                    <h2><?= $e($p['provider_label']) ?> · <?= $e($p['profile']) ?></h2>
                     <span class="muted">Mis à jour <?= $e($ago($p['received_at'])) ?></span>
                 </div>
                 <?php foreach (['five_hour' => 'Fenêtre de 5 heures', 'seven_day' => 'Semaine (7 jours)'] as $key => $label): ?>
                     <?php $pct = $p[$key]['used_percentage']; ?>
+                    <?php if ($pct === null) { continue; } // Certains forfaits n'ont qu'une des deux fenêtres. ?>
                     <div class="gauge gauge-<?= $level($pct) ?>">
                         <div class="gauge-label">
                             <span><?= $label ?></span>
-                            <strong><?= $pct === null ? '—' : $e(rtrim(rtrim(number_format($pct, 1, ',', ''), '0'), ',')) . ' %' ?></strong>
+                            <strong><?= $e(rtrim(rtrim(number_format($pct, 1, ',', ''), '0'), ',')) ?> %</strong>
                         </div>
-                        <div class="gauge-track" role="meter" aria-label="<?= $label ?>" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= $e($pct ?? 0) ?>">
-                            <div class="gauge-fill" style="width: <?= $e(min(100, (float) ($pct ?? 0))) ?>%"></div>
+                        <div class="gauge-track" role="meter" aria-label="<?= $label ?>" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= $e($pct) ?>">
+                            <div class="gauge-fill" style="width: <?= $e(min(100, $pct)) ?>%"></div>
                         </div>
                         <p class="hint">Remise à zéro <?= $e($when($p[$key]['resets_at'])) ?></p>
                     </div>
@@ -75,6 +76,7 @@ $fieldError = static fn (string $field): string => isset($errors[$field])
                 <?php endif; ?>
                 <form method="post" action="/profils/supprimer" class="inline">
                     <?= $csrf->field() ?>
+                    <input type="hidden" name="provider" value="<?= $e($p['provider']) ?>">
                     <input type="hidden" name="profile" value="<?= $e($p['profile']) ?>">
                     <button type="submit" class="link-button danger">Supprimer ce profil</button>
                 </form>
@@ -135,7 +137,7 @@ $fieldError = static fn (string $field): string => isset($errors[$field])
     <h2><?= $e($guide['title'] ?? 'Mise en place') ?></h2>
     <?php if ($guide !== null) { $text = $guide['body']; require dirname(__DIR__) . '/pages/text.php'; } ?>
 
-    <h3>1. Sur l'ordinateur où tourne Claude Code</h3>
+    <h3>1. Claude, sur l'ordinateur où tourne Claude Code</h3>
     <p>Crée un jeton ci-dessus (par exemple « PC bureau »), puis installe le script.</p>
     <details open>
         <summary>Linux, macOS ou Git Bash sous Windows</summary>
@@ -165,8 +167,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\.claude\widget-claude
     <?php endif; ?>
     <p>Crée un second jeton (par exemple « Téléphone »), installe l'application Widget Claude, saisis l'adresse <code><?= $e($appUrl) ?></code> et ce jeton, puis ajoute le widget sur l'écran d'accueil (appui long sur l'écran, Widgets, Widget Claude).</p>
 
-    <h3 id="releve">3. Relevé programmé (facultatif)</h3>
-    <p>Les chiffres ne changent que pendant une session Claude Code. Si tu utilises surtout Claude sur le web, sur mobile ou dans l'application de bureau, un relevé automatique peut les mettre à jour toutes les 30 minutes, même quand ton ordinateur est éteint. Le site lance le relevé dans ton propre dépôt GitHub, qui fait un appel minuscule à Claude (environ 600 tokens Haiku). Il te faut un compte GitHub (gratuit).</p>
+    <h3 id="releve">3. Relevé programmé de Claude (facultatif)</h3>
+    <p>Les chiffres de Claude ne changent que pendant une session Claude Code. Si tu utilises surtout Claude sur le web, sur mobile ou dans l'application de bureau, un relevé automatique peut les mettre à jour toutes les 30 minutes, même quand ton ordinateur est éteint. Le site lance le relevé dans ton propre dépôt GitHub, qui fait un appel minuscule à Claude (environ 600 tokens Haiku). Il te faut un compte GitHub (gratuit).</p>
     <ol class="steps">
         <li>Sur ton ordinateur, dans un terminal : <code>claude setup-token</code>. Copie le jeton affiché, valable un an.</li>
         <li>Ci-dessus, crée un jeton « GitHub ».</li>
@@ -204,7 +206,7 @@ YAML); ?>
     <button type="button" class="button button-secondary" data-copy="#releve-workflow">Copier</button>
     <p class="hint">Dans un dépôt privé, GitHub offre 2 000 minutes d'exécution par mois ; ce relevé en utilise environ 1 500. Si aucune fenêtre de 5 h n'est en cours, un relevé en ouvre une, comme n'importe quel message. Ton jeton d'abonnement Claude reste dans ton GitHub et n'est jamais envoyé à ce site ; le jeton GitHub est gardé chiffré. Si ta status line utilise un autre profil que « Principal », ajoute la variable <code>WIDGET_PROFILE</code> avec ce nom.</p>
 
-    <h3>Mes relevés</h3>
+    <h3>Mes relevés Claude</h3>
     <?php if ($releves !== []): ?>
         <ul class="releve-list">
             <?php foreach ($releves as $rl): ?>
@@ -247,6 +249,37 @@ YAML); ?>
         <?= $fieldError('releve_token') ?>
         <button type="submit" class="button">Enregistrer le relevé</button>
     </form>
+</section>
+
+<section class="card" id="chatgpt">
+    <h2>Suivre ChatGPT</h2>
+    <p>Les pourcentages viennent de <a href="https://github.com/openai/codex" target="_blank" rel="noopener">Codex</a>, l'outil en ligne de commande d'OpenAI, connecté à ton compte ChatGPT. Sur Plus, Pro et Business, Codex et ChatGPT partagent la même allocation ; les réponses texte du mode Instant n'y comptent pas. Le relevé ne pose aucune question à ChatGPT.</p>
+    <ol class="steps">
+        <li>Sur ton ordinateur, installe Codex (il faut <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>) : <code>npm install -g @openai/codex</code>, puis connecte-toi avec ton compte ChatGPT : <code>codex login</code>.</li>
+        <li>Crée un <a href="#jetons">jeton</a>, par exemple « PC ChatGPT ».</li>
+        <li>Installe le script. Il demande l'adresse du site (<code><?= $e($appUrl) ?></code>), le jeton et un nom de profil, puis fait un premier relevé.</li>
+    </ol>
+    <details open>
+        <summary>Windows (PowerShell)</summary>
+        <pre><code>New-Item -ItemType Directory -Force "$HOME\.codex" | Out-Null
+Invoke-WebRequest <?= $e($appUrl) ?>/scripts/widget-claude-chatgpt.ps1 -OutFile "$HOME\.codex\widget-claude-chatgpt.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\.codex\widget-claude-chatgpt.ps1" -Configurer</code></pre>
+        <p>Si le premier relevé a réussi, programme-le toutes les 15 minutes :</p>
+        <pre><code>powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\.codex\widget-claude-chatgpt.ps1" -Planifier</code></pre>
+        <p class="hint">Pour arrêter : la même commande avec <code>-Deplanifier</code>.</p>
+    </details>
+    <details>
+        <summary>Linux ou macOS</summary>
+        <p class="hint">Nécessite <code>curl</code> et <code>jq</code>.</p>
+        <pre><code>mkdir -p ~/.codex
+curl -fsSL <?= $e($appUrl) ?>/scripts/widget-claude-chatgpt.sh -o ~/.codex/widget-claude-chatgpt.sh
+chmod +x ~/.codex/widget-claude-chatgpt.sh
+~/.codex/widget-claude-chatgpt.sh --configurer</code></pre>
+        <p>Si le premier relevé a réussi, programme-le toutes les 15 minutes :</p>
+        <pre><code>~/.codex/widget-claude-chatgpt.sh --planifier</code></pre>
+        <p class="hint">Pour arrêter : la même commande avec <code>--deplanifier</code>.</p>
+    </details>
+    <p class="hint">Les chiffres de ChatGPT ne changent que lorsque cet ordinateur est allumé. Ta connexion ChatGPT reste sur l'ordinateur : seuls les pourcentages et les heures de remise à zéro sont envoyés au site.</p>
 </section>
 
 <section class="card narrow-form" id="mot-de-passe">

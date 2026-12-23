@@ -37,8 +37,10 @@ object AlertNotifier {
         val sent = store.sent()
         val decision = decideAlerts(snapshot, settings, sent, now)
         if (decision.sent != sent) store.saveSent(decision.sent)
-        val severalProfiles = snapshot.profiles.size > 1
-        decision.alerts.forEach { show(context, it, severalProfiles, now) }
+        decision.alerts.forEach { alert ->
+            // Le nom du profil ne sert que si cette IA en a plusieurs.
+            show(context, alert, snapshot.profiles.count { it.provider == alert.provider } > 1, now)
+        }
     }
 
     @SuppressLint("MissingPermission") // Vérifié par allowed() juste avant.
@@ -65,13 +67,13 @@ object AlertNotifier {
         // Elle disparaît d'elle-même à la remise à zéro.
         alert.resetsAt?.let { builder.setTimeoutAfter((it - now) * 1000) }
         // Même étiquette pour une même fenêtre : le second seuil remplace le premier.
-        manager.notify(alertKey(alert.profile, alert.window), NOTIFICATION_ID, builder.build())
+        manager.notify(alertKey(alert.provider, alert.profile, alert.window), NOTIFICATION_ID, builder.build())
     }
 }
 
 /** « Claude (Perso) : 73 % des 5 heures ». */
 internal fun alertTitle(alert: UsageAlert, withProfile: Boolean): String {
-    val name = if (withProfile) "Claude (${alert.profile})" else "Claude"
+    val name = if (withProfile) "${alert.providerLabel} (${alert.profile})" else alert.providerLabel
     val window = when (alert.window) {
         AlertWindow.FIVE_HOUR -> "des 5 heures"
         AlertWindow.SEVEN_DAY -> "de la semaine"

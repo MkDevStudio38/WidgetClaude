@@ -40,12 +40,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import fr.mkdevstudio.widgetclaude.data.ProfileUsage
 import fr.mkdevstudio.widgetclaude.data.SettingsStore
 import fr.mkdevstudio.widgetclaude.ui.WidgetClaudeTheme
 import kotlinx.coroutines.launch
 
 /**
- * Réglages d'un widget : style (selon sa taille), seuil, profil et fond.
+ * Réglages d'un widget : style (selon sa taille), seuil, IA, profil et fond.
  * Ouvert à l'ajout du widget, par un appui long sur le widget (Android 12 et plus) ou depuis l'application.
  */
 class WidgetConfigActivity : ComponentActivity() {
@@ -79,11 +80,11 @@ private fun ConfigScreen(format: WidgetFormat, appWidgetId: Int, onDone: (Boolea
     val store = remember { WidgetConfigStore(context) }
     val scope = rememberCoroutineScope()
     var config by remember { mutableStateOf<WidgetConfig?>(null) }
-    var profiles by remember { mutableStateOf(emptyList<String>()) }
+    var profiles by remember { mutableStateOf(emptyList<ProfileUsage>()) }
 
     LaunchedEffect(appWidgetId) {
         config = store.get(appWidgetId, format)
-        profiles = SettingsStore(context).current().snapshot?.profiles?.map { it.profile }.orEmpty()
+        profiles = SettingsStore(context).current().snapshot?.profiles.orEmpty()
     }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
@@ -111,7 +112,18 @@ private fun ConfigScreen(format: WidgetFormat, appWidgetId: Int, onDone: (Boolea
                     else -> Unit
                 }
 
-                val profileOptions = listOf("") + profiles
+                val providers = profiles.associate { it.provider to it.providerLabel }
+                if (providers.size > 1 || current.provider.isNotEmpty()) {
+                    Choices(
+                        "IA",
+                        (listOf("") + providers.keys + current.provider).distinct(),
+                        current.provider,
+                        { if (it.isEmpty()) "Automatique" else providers[it] ?: it },
+                    ) { config = current.copy(provider = it, profile = "") }
+                }
+
+                val available = profiles.filter { current.provider.isEmpty() || it.provider == current.provider }
+                val profileOptions = (listOf("") + available.map { it.profile }).distinct()
                 val autoLabel = if (format == WidgetFormat.LARGE) "Automatique (tous les profils qui tiennent)" else "Automatique (premier profil)"
                 Choices(
                     "Profil (abonnement)",
