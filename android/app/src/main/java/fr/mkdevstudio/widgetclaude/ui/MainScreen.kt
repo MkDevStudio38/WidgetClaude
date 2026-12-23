@@ -123,6 +123,7 @@ fun MainScreen(
                         },
                     )
                     if (current.hasToken) {
+                        AlertsCard()
                         WidgetsCard(
                             placedWidgets = placedWidgets,
                             onPin = { format ->

@@ -5,4 +5,6 @@
     <string name="widget_name_1x2">Claude 1×2</string>
     <string name="widget_name_1x1">Claude 1×1</string>
     <string name="widget_description">Seuils Claude 5 heures et hebdomadaire</string>
+    <string name="alert_channel_name">Alertes de seuil</string>
+    <string name="alert_channel_description">Consommation Claude proche de la limite</string>
 </resources>
