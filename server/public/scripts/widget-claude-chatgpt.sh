@@ -39,14 +39,22 @@ configurer() {
     echo "Configuration enregistrée dans $CONFIG. Premier relevé…"
 }
 
-deplanifier() { crontab -l 2>/dev/null | grep -vF "$MARK" | crontab -; }
+# Les autres tâches de la crontab, lues en entier avant toute écriture pour ne jamais les perdre.
+autres_taches() { crontab -l 2>/dev/null | grep -vF "$MARK"; }
+
+deplanifier() {
+    local autres
+    autres=$(autres_taches)
+    printf '%s' "${autres:+$autres$'\n'}" | crontab -
+}
 
 planifier() {
     [ -f "$CONFIG" ] || fail "Lance d'abord : $0 --configurer"
     command -v crontab >/dev/null 2>&1 || fail "crontab est introuvable sur cet ordinateur."
-    local script
+    local script autres
+    autres=$(autres_taches)
     script="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
-    { crontab -l 2>/dev/null | grep -vF "$MARK"; echo "*/15 * * * * \"$script\" >/dev/null 2>&1 $MARK"; } | crontab - \
+    printf '%s%s\n' "${autres:+$autres$'\n'}" "*/15 * * * * \"$script\" >/dev/null 2>&1 $MARK" | crontab - \
         || fail "La tâche n'a pas pu être enregistrée."
     echo "Relevé programmé toutes les 15 minutes."
 }
