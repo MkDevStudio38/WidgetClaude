@@ -1,5 +1,6 @@
 package fr.mkdevstudio.widgetclaude.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -139,6 +140,9 @@ class UsageWidget(private val format: WidgetFormat) : GlanceAppWidget() {
         val settings = SettingsStore(context)
         val configs = WidgetConfigStore(context)
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        // Les quatre tailles partagent cette classe : updateAll() d'une instance redessine aussi les
+        // widgets des autres tailles. La taille vient donc du récepteur du widget, pas de l'instance.
+        val format = formatOf(context, appWidgetId) ?: this.format
         val initialState = settings.current()
         val initialConfig = configs.get(appWidgetId, format)
         provideContent {
@@ -154,10 +158,15 @@ class UsageWidget(private val format: WidgetFormat) : GlanceAppWidget() {
     }
 
     companion object {
-        /** Redessine tous les widgets posés, de toutes les tailles. */
+        /** Redessine tous les widgets posés, de toutes les tailles (un seul appel : la classe est commune). */
         suspend fun updateAllFormats(context: Context) {
-            WidgetFormat.entries.forEach { UsageWidget(it).updateAll(context) }
+            UsageWidget(WidgetFormat.LARGE).updateAll(context)
         }
+
+        /** Taille d'un widget posé, d'après le récepteur qui l'a créé ; null si Android ne le connaît pas. */
+        fun formatOf(context: Context, appWidgetId: Int): WidgetFormat? =
+            AppWidgetManager.getInstance(context).getAppWidgetInfo(appWidgetId)?.provider?.className
+                ?.let { BaseUsageWidgetReceiver.formatOf(it) }
     }
 }
 
@@ -217,7 +226,7 @@ private fun WidgetContent(format: WidgetFormat, config: WidgetConfig, state: Set
                         WidgetStyle.TEXT -> TextStyleBody(shown, config.effectiveWindow, multi, colors, body)
                         WidgetStyle.BARS -> BarsBody(shown, multi, colors, body)
                         WidgetStyle.GAUGE -> GaugeBody(shown.first(), config.effectiveWindow, colors, body)
-                        WidgetStyle.DOUBLE_GAUGE -> DoubleGaugeBody(shown.first(), format, colors, body)
+                        WidgetStyle.DOUBLE_GAUGE -> DoubleGaugeBody(shown.first(), config.nested(format), colors, body)
                     }
                 }
                 if (!showHeader && stale) {
@@ -392,22 +401,27 @@ private fun GaugeBody(profile: ProfileUsage, window: WidgetWindow, colors: Widge
     }
 }
 
-/** Style Jauge double : anneaux 5 h et 7 j, l'un dans l'autre en 1×1, côte à côte ou empilés sinon. */
+/**
+ * Style Jauge double : anneaux 5 h et 7 j, l'un dans l'autre (nested) ou séparés,
+ * côte à côte si le widget est plus large que haut, empilés sinon.
+ */
 @Composable
-private fun DoubleGaugeBody(profile: ProfileUsage, format: WidgetFormat, colors: WidgetColors, size: DpSize) {
+private fun DoubleGaugeBody(profile: ProfileUsage, nested: Boolean, colors: WidgetColors, size: DpSize) {
     val context = LocalContext.current
     val five = profile.fiveHour.usedPercentage
     val seven = profile.sevenDay.usedPercentage
-    if (format == WidgetFormat.SMALL) {
+    if (nested) {
         val ringSize = min(size.width.value, size.height.value).coerceAtLeast(24f).dp
+        // Assez de place : chaque pourcentage porte le nom de son anneau (5 h dehors, 7 j dedans).
+        val labelled = ringSize >= 84.dp
         Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Ring(
                 listOf(five to levelArgb(five, colors, context), seven to levelArgb(seven, colors, context)),
                 ringSize, colors, "5 heures : ${formatPercent(five)}, 7 jours : ${formatPercent(seven)}",
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(formatPercent(five), style = TextStyle(color = levelColor(five, colors), fontSize = fontFor(ringSize, 0.15f, 8f, 18f), fontWeight = FontWeight.Bold), maxLines = 1)
-                    Text(formatPercent(seven), style = TextStyle(color = levelColor(seven, colors), fontSize = fontFor(ringSize, 0.11f, 7f, 14f), fontWeight = FontWeight.Medium), maxLines = 1)
+                    Text((if (labelled) "5 h " else "") + formatPercent(five), style = TextStyle(color = levelColor(five, colors), fontSize = fontFor(ringSize, 0.15f, 8f, 18f), fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text((if (labelled) "7 j " else "") + formatPercent(seven), style = TextStyle(color = levelColor(seven, colors), fontSize = fontFor(ringSize, 0.11f, 7f, 14f), fontWeight = FontWeight.Medium), maxLines = 1)
                 }
             }
         }

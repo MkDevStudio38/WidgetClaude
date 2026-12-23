@@ -72,7 +72,7 @@ Plusieurs abonnements : un profil par compte Claude (« Perso », « Pro »…),
 1. Télécharger l'APK : sur le téléphone, se connecter au site puis bouton **Télécharger l'application** (section « 2. Sur le téléphone »). Chaque déploiement y dépose la dernière version compilée. Autre possibilité : onglet Actions → dernier run de **Application Android** → artefact `widget-claude-apk`.
 2. L'installer (autoriser l'installation depuis cette source).
 3. Dans l'application : adresse du site et jeton « Téléphone », puis l'une des quatre tailles de widget (1×1, 2×1, 1×2, 2×2).
-4. À l'ajout, un écran de réglages s'ouvre : style (texte, barres, jauge simple, jauge double ; selon la taille), seuil affiché, profil et fond (sombre, clair, transparent ou couleurs du fond d'écran). Pour les changer ensuite : appui long sur le widget (Android 12 et plus) ou bouton *Régler* dans l'application. Un « ⚠ » signale des chiffres vieux de plus d'une heure.
+4. À l'ajout, un écran de réglages s'ouvre : style (texte, barres, jauge simple, jauge double ; selon la taille), seuil affiché, disposition des anneaux de la jauge double (automatique, côte à côte ou imbriqués), profil et fond (sombre, clair, transparent ou couleurs du fond d'écran). Pour les changer ensuite : appui long sur le widget (Android 12 et plus) ou bouton *Régler* dans l'application. Un « ⚠ » signale des chiffres vieux de plus d'une heure.
 
 Le widget se met à jour toutes les 15 minutes (minimum Android) et avec son bouton d'actualisation.
 
