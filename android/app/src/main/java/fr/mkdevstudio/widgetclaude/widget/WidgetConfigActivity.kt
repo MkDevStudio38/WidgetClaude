@@ -105,6 +105,9 @@ private fun ConfigScreen(format: WidgetFormat, appWidgetId: Int, onDone: (Boolea
                         current.effectiveWindow,
                         { it.label },
                     ) { config = current.copy(window = it) }
+                    WidgetStyle.DOUBLE_GAUGE -> Choices("Disposition des anneaux", GaugeLayout.entries, current.layout, { it.label }, { it.description }) {
+                        config = current.copy(layout = it)
+                    }
                     else -> Unit
                 }
 

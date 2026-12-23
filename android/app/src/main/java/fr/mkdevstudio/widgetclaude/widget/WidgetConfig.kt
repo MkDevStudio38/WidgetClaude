@@ -30,6 +30,13 @@ enum class WidgetWindow(val label: String) {
     SEVEN_DAY("7 jours"),
 }
 
+/** Disposition des deux anneaux du style Jauge double. */
+enum class GaugeLayout(val label: String, val description: String) {
+    AUTO("Automatique", "Imbriqués en 1×1, séparés sinon"),
+    SEPARATE("Côte à côte", "Un anneau par seuil, côte à côte (ou l'un sous l'autre en hauteur)"),
+    NESTED("Imbriqués", "Un anneau dans l'autre : 5 heures dehors, 7 jours dedans"),
+}
+
 enum class WidgetBackground(val label: String) {
     DARK("Sombre"),
     LIGHT("Clair"),
@@ -46,7 +53,15 @@ data class WidgetConfig(
     val window: WidgetWindow,
     val profile: String,
     val background: WidgetBackground,
+    val layout: GaugeLayout = GaugeLayout.AUTO,
 ) {
+    /** Jauge double : anneaux l'un dans l'autre ? */
+    fun nested(format: WidgetFormat): Boolean = when (layout) {
+        GaugeLayout.AUTO -> format == WidgetFormat.SMALL
+        GaugeLayout.NESTED -> true
+        GaugeLayout.SEPARATE -> false
+    }
+
     /** Le seuil choisi a-t-il un sens pour ce style ? (Jauge simple : un seul seuil.) */
     val effectiveWindow: WidgetWindow
         get() = when (style) {
@@ -83,6 +98,7 @@ class WidgetConfigStore(private val context: Context) {
                 window = read("window", WidgetWindow.entries.toTypedArray(), default.window),
                 profile = prefs[key(appWidgetId, "profile")] ?: default.profile,
                 background = read("background", WidgetBackground.entries.toTypedArray(), default.background),
+                layout = read("layout", GaugeLayout.entries.toTypedArray(), default.layout),
             ),
             format,
         )
@@ -94,13 +110,14 @@ class WidgetConfigStore(private val context: Context) {
             prefs[key(appWidgetId, "window")] = config.window.name
             prefs[key(appWidgetId, "profile")] = config.profile
             prefs[key(appWidgetId, "background")] = config.background.name
+            prefs[key(appWidgetId, "layout")] = config.layout.name
         }
     }
 
     suspend fun delete(appWidgetIds: IntArray) {
         context.widgetConfigStore.edit { prefs ->
             for (id in appWidgetIds) {
-                listOf("style", "window", "profile", "background").forEach { prefs.remove(key(id, it)) }
+                listOf("style", "window", "profile", "background", "layout").forEach { prefs.remove(key(id, it)) }
             }
         }
     }

@@ -1,5 +1,6 @@
 package fr.mkdevstudio.widgetclaude
 
+import fr.mkdevstudio.widgetclaude.widget.GaugeLayout
 import fr.mkdevstudio.widgetclaude.widget.WidgetBackground
 import fr.mkdevstudio.widgetclaude.widget.WidgetConfig
 import fr.mkdevstudio.widgetclaude.widget.WidgetFormat
@@ -40,5 +41,14 @@ class WidgetConfigTest {
         assertEquals(WidgetWindow.FIVE_HOUR, config.effectiveWindow)
         assertEquals(WidgetWindow.SEVEN_DAY, config.copy(window = WidgetWindow.SEVEN_DAY).effectiveWindow)
         assertEquals(WidgetWindow.BOTH, config.copy(style = WidgetStyle.DOUBLE_GAUGE, window = WidgetWindow.FIVE_HOUR).effectiveWindow)
+    }
+
+    @Test
+    fun ringLayoutDependsOnTheSettingNotOnTheRefresh() {
+        val auto = WidgetConfig(WidgetStyle.DOUBLE_GAUGE, WidgetWindow.BOTH, "", WidgetBackground.DARK)
+        assertTrue(auto.nested(WidgetFormat.SMALL))
+        assertEquals(false, auto.nested(WidgetFormat.WIDE))
+        assertTrue(auto.copy(layout = GaugeLayout.NESTED).nested(WidgetFormat.WIDE))
+        assertEquals(false, auto.copy(layout = GaugeLayout.SEPARATE).nested(WidgetFormat.SMALL))
     }
 }
